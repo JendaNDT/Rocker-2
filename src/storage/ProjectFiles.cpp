@@ -56,7 +56,11 @@ bool desktopMetadata(const String& name) {
     return name.equalsIgnoreCase(".DS_Store") || name.equalsIgnoreCase("desktop.ini") ||
            name.equalsIgnoreCase("Thumbs.db");
 }
-bool validated(const File& dir, const StringArray& entries, PackageIssue* issue) {
+// A scheduled backup can overlap an atomic save. Keep the exact project documents
+// that passed validation and hash each media file through its open stream.
+using Documents = std::map<String, MemoryBlock>;
+bool validated(const File& dir, const StringArray& entries, PackageIssue* issue,
+               Documents* snapshot = nullptr) {
     // Validate the actual package inventory, including media used only by an older version.
     std::set<String> media;
     for (const auto& name : entries)
@@ -68,7 +72,18 @@ bool validated(const File& dir, const StringArray& entries, PackageIssue* issue)
         if (name != "skladba.json" && !name.startsWith("Verze/"))
             continue;
         bool damaged = false;
-        auto song = Song::parse(JSON::parse(dir.getChildFile(name)), damaged);
+        auto file = dir.getChildFile(name);
+        var data;
+        if (snapshot) {
+            auto& document = (*snapshot)[name];
+            if (!file.loadFileAsData(document))
+                return false;
+            MemoryInputStream stream(document, false);
+            data = JSON::parse(stream);
+        } else {
+            data = JSON::parse(file);
+        }
+        auto song = Song::parse(data, damaged);
         if (!song || damaged) {
             if (issue)
                 issue->document = name;
@@ -108,7 +123,8 @@ bool packSong(const File& project, const File& target, PackageIssue* issue) {
             !seen.insert(name.toLowerCase()).second)
             return false;
     }
-    if (!validated(project, entries, issue))
+    Documents snapshot;
+    if (!validated(project, entries, issue, &snapshot))
         return false;
     TemporaryFile temp(target);
     auto output = temp.getFile().createOutputStream();
@@ -123,14 +139,21 @@ bool packSong(const File& project, const File& target, PackageIssue* issue) {
     var manifest(hashes);
 
     for (const auto& name : entries) {
-        auto file = project.getChildFile(name);
-        FileInputStream stream(file);
+        if (auto frozen = snapshot.find(name); frozen != snapshot.end()) {
+            const auto& document = frozen->second;
+            hashes->setProperty(name, SHA256(document).toHexString());
+            if (!mz_zip_writer_add_mem(&archive.zip, name.toRawUTF8(), document.getData(),
+                                       document.getSize(), 6))
+                return false;
+            continue;
+        }
+        FileInputStream stream(project.getChildFile(name));
         if (!stream.openedOk())
             return false;
-        hashes->setProperty(name, SHA256(file).toHexString());
+        hashes->setProperty(name, SHA256(stream).toHexString());
         if (!mz_zip_writer_add_read_buf_callback(
                 &archive.zip, name.toRawUTF8(), readZip, static_cast<InputStream*>(&stream),
-                mz_uint64(file.getSize()), nullptr, nullptr, 0, 0, nullptr, 0, nullptr, 0))
+                mz_uint64(stream.getTotalLength()), nullptr, nullptr, 0, 0, nullptr, 0, nullptr, 0))
             return false;
     }
     auto json = JSON::toString(manifest);

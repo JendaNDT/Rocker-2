@@ -14,6 +14,14 @@ struct Reading {
 };
 float decibels(float amplitude) noexcept;
 
+struct Audition {
+    juce::AudioBuffer<float> a, b;
+    std::atomic<bool> useB{false};
+    int cursor = 0;
+    float blend = 0;
+    void play(float* const*, int channels, int frames) noexcept;
+};
+
 class Audio {
   public:
     // The device must be stopped before changing the channel layout.
@@ -24,6 +32,7 @@ class Audio {
     std::shared_ptr<IdeaInput> ideaInput;
     std::atomic<int> ideaPort{0};
     Timeline timeline;
+    void audition(Audition*); // Detach before destroying the buffers.
     void prepare(int inputs, int sampleRate);
     void setInsurance(bool);
     void beginHitTest() noexcept { ++hitGeneration; }
@@ -36,6 +45,8 @@ class Audio {
                  int frames) noexcept;
 
   private:
+    std::atomic<Audition*> preview{nullptr};
+    std::atomic<bool> readingPreview{false};
     std::atomic<IdeaInput*> rolling{nullptr};
     std::atomic<bool> writingIdea{false};
     bool insuranceEnabled = true;

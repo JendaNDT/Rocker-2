@@ -83,6 +83,9 @@ jobs:
         run: |
           New-Item -Type Directory pack
           Copy-Item "build/Rocker2_artefacts/Release/Rocker 2.exe",LICENSE,assets/fonts/*-OFL.txt,build/_deps/juce-src/LICENSE.md,build/_deps/juce-src/modules/juce_audio_devices/native/asio/LICENSE.txt pack/
+          Copy-Item build/_deps/signalsmith-linear-src/LICENSE.txt pack/Signalsmith-Linear-LICENSE.txt
+          Copy-Item build/_deps/signalsmith-stretch-src/LICENSE.txt pack/Signalsmith-Stretch-LICENSE.txt
+          Copy-Item build/_deps/juce-src/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt pack/VST3-LICENSE.txt
           Copy-Item build/_deps/miniz-src/LICENSE pack/miniz-LICENSE.txt
           Copy-Item assets/icons/Lucide-LICENSE.txt pack/
           Copy-Item build/_deps/ebur128-src/COPYING pack/libebur128-COPYING.txt
@@ -118,6 +121,9 @@ jobs:
         run: |
           mkdir pack
           cp -R "build-universal/Rocker2_artefacts/Release/Rocker 2.app" LICENSE assets/fonts/*-OFL.txt build/_deps/juce-src/LICENSE.md pack/
+          cp build/_deps/signalsmith-linear-src/LICENSE.txt pack/Signalsmith-Linear-LICENSE.txt
+          cp build/_deps/signalsmith-stretch-src/LICENSE.txt pack/Signalsmith-Stretch-LICENSE.txt
+          cp build/_deps/juce-src/modules/juce_audio_processors_headless/format_types/VST3_SDK/LICENSE.txt pack/VST3-LICENSE.txt
           cp build/_deps/miniz-src/LICENSE pack/miniz-LICENSE.txt
           cp assets/icons/Lucide-LICENSE.txt pack/
           cp build/_deps/ebur128-src/COPYING pack/libebur128-COPYING.txt

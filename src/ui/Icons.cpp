@@ -6,6 +6,17 @@ namespace rocker {
 void paintIcon(juce::Graphics& g, Icon icon, juce::Colour ink, juce::Rectangle<float> bounds) {
     if (icon == Icon::none)
         return;
+    if (icon == Icon::tools) {
+        g.setColour(ink);
+        const float side = std::min(bounds.getWidth(), bounds.getHeight());
+        const float cell = side * .38f;
+        for (int i = 0; i < 4; ++i) {
+            const float x = bounds.getCentreX() + (i % 2 ? .27f : -.27f) * side;
+            const float y = bounds.getCentreY() + (i / 2 ? .27f : -.27f) * side;
+            g.drawRoundedRectangle(x - cell / 2, y - cell / 2, cell, cell, side * .08f, side * .075f);
+        }
+        return;
+    }
     using namespace RockerIconsData;
     static constexpr const char* names[]{
         "", "house_svg", "lightbulb_svg", "circledot_svg", "scissors_svg", "slidershorizontal_svg",

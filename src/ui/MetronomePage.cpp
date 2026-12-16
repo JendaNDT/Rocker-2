@@ -37,6 +37,7 @@ void Studio::startMetronome() {
     metronome = std::make_unique<Performance>(
         clockSong, AudioLibrary{}, 0, false, metroGuide != 2, 0, metroGuide == 1);
     metronome->end = std::numeric_limits<Frame>::max();
+    metronome->gapClick = gapClick;
     metronome->configureClick(settings.clickVolume, settings.clickSound);
     link.audio.timeline.attach(*metronome);
 }
@@ -104,7 +105,7 @@ void Studio::metronomePage(Rect workspace) {
     inspectorBounds = workspace.removeFromRight(s::inspectorWidth);
     auto main = workspace.withSizeKeepingCentre(
         std::min(workspace.getWidth(), s::fieldWidth + s::transportSide),
-        s::meterClock + 2 * s::gutter + s::workspaceRuler + 2 * s::button + s::gap + s::transport);
+        s::meterClock + 2 * s::gutter + s::workspaceRuler + 3 * s::button + s::gap + s::transport);
     metroBeats = main.removeFromTop(s::workspaceRuler);
     auto tempo = main.removeFromTop(s::meterClock + s::gutter);
     auto change = [&](const String& title, Rect bounds, int direction, Icon icon) {
@@ -130,6 +131,14 @@ void Studio::metronomePage(Rect workspace) {
         triggerAsyncUpdate();
     });
     auto caption = main.removeFromTop(s::button);
+    button("4 takty klik / 2 ticho", main.removeFromTop(s::button).withWidth(s::labelWidth), [this] {
+        gapClick = !gapClick;
+        bool running = bool(metronome);
+        stopMetronome();
+        if (running)
+            startMetronome();
+        triggerAsyncUpdate();
+    }, gapClick ? selected : plain)->setEnabled(metroGuide == 0);
     dynamicText(Readout::metroHint, metronomeHint(), caption, s::caption, false);
 
     auto panel = inspectorBounds.reduced(s::inset);
