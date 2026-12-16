@@ -23,6 +23,11 @@ void Studio::navigation(Rect bounds) {
     const bool workspace = page == Page::project;
     const bool capturing = (performance && performance->recording) || bool(ideaRecording);
     const bool canLeave = !capturing && !fileTask.valid() && !delivery.valid();
+    if (focusedRecording()) {
+        rail = rail.withTop(rail.getBottom() - 4 * (s::railItemHeight + s::grid));
+        appearanceSelector.setBounds(rail.removeFromTop(s::railItemHeight));
+        return;
+    }
     item(cs::home, cs::navHome, Icon::home,
          page == Page::home, [this] {
              if (page >= Page::device && page <= Page::inputs) {
@@ -35,30 +40,30 @@ void Studio::navigation(Rect bounds) {
          }, canLeave);
     item(cs::ideas, cs::ideas, Icon::ideas, page == Page::ideas,
          [this] { show(Page::ideas); }, canLeave);
-    auto label = rail.removeFromTop(s::caption + 2 * s::grid);
-    text(cs::navSong.toUpperCase(), label.withTrimmedLeft(s::grid), s::railLabel, s::navigationInk,
-         false, true);
-    const bool hasSong = projectDir != File{} && !song.title.isEmpty();
-    auto mode = [this, workspace, hasSong](int next) {
-        if (!workspace) {
+    if (!workspace) {
+        auto label = rail.removeFromTop(s::caption + 2 * s::grid);
+        text(cs::navSong.toUpperCase(), label.withTrimmedLeft(s::grid), s::railLabel, s::navigationInk,
+             false, true);
+        const bool hasSong = projectDir != File{} && !song.title.isEmpty();
+        auto mode = [this, hasSong](int next) {
             if (!hasSong) {
                 show(Page::live);
                 return;
             }
             show(Page::project);
-        }
-        if (next == 3)
-            mixMode(false);
-        else
-            editMode(next == 2);
-    };
-    item(cs::playMode, cs::livePage, Icon::playMode,
-         (workspace && !view.editing && !view.mixing) || page == Page::live || page == Page::amp,
-         [mode] { mode(1); }, workspace || canLeave, "1", s::railModeHeight);
-    item(cs::editMode, cs::navEdit, Icon::editMode, workspace && view.editing,
-         [mode] { mode(2); }, workspace || (hasSong && canLeave), "2", s::railModeHeight);
-    item(cs::mixMode, cs::navMix, Icon::mixMode, workspace && view.mixing,
-         [mode] { mode(3); }, workspace || (hasSong && canLeave), "3", s::railModeHeight);
+            if (next == 3)
+                mixMode(false);
+            else
+                editMode(next == 2);
+        };
+        item(cs::playMode, cs::livePage, Icon::playMode,
+             page == Page::live || page == Page::amp,
+             [mode] { mode(1); }, canLeave, "1", s::railModeHeight);
+        item(cs::editMode, cs::navEdit, Icon::editMode, false,
+             [mode] { mode(2); }, (hasSong && canLeave), "2", s::railModeHeight);
+        item(cs::mixMode, cs::navMix, Icon::mixMode, false,
+             [mode] { mode(3); }, (hasSong && canLeave), "3", s::railModeHeight);
+    }
     item(String(u8"Nástroje"), String(u8"Nástroje"), Icon::tools, page == Page::tools,
          [this] { show(Page::tools); }, canLeave);
     rail = rail.withTop(rail.getBottom() - 4 * (s::railItemHeight + s::grid));
@@ -71,6 +76,65 @@ void Studio::navigation(Rect bounds) {
     item(cs::setup, cs::navSetup, Icon::device,
          (page >= Page::device && page <= Page::inputs) || page == Page::midi || page == Page::drums,
          [this] { show(Page::device); }, canLeave);
+}
+
+bool Studio::focusedRecording() const {
+    return page == Page::project && performance && performance->recording &&
+           settings.focusRecording && !view.mixing && !view.editing && !view.distant;
+}
+
+void Studio::scaleSelector(Rect bounds) {
+    StringArray choices;
+    for (const int percent : Settings::scales)
+        choices.add(percent ? String(percent) + " %" : String("Auto"));
+    combo(String(u8"Měřítko"), bounds.withSizeKeepingCentre(bounds.getWidth(), s::button),
+          choices, settings.interfaceScale, [this](int index) {
+              if (!isPositiveAndBelow(index, int(std::size(Settings::scales))))
+                  return;
+              settings.interfaceScale = index;
+              if (!settings.save(settingsFile))
+                  status(cs::failed);
+              MessageManager::callAsync([owner = Component::SafePointer<Studio>(this)] {
+                  if (owner && owner->scaleChanged)
+                      owner->scaleChanged();
+              });
+          });
+}
+
+void Studio::workspaceModes(Rect top) {
+    auto band = top.reduced(s::inset, 0);
+    auto modes = band.withSizeKeepingCentre(3 * 140, s::button + s::grid);
+    auto title = band.withRight(modes.getX() - s::gap);
+    text(limit(skin.font(s::workspaceTitle, false, true), song.title, title.getWidth()),
+         title, s::workspaceTitle, s::chalk, false, true);
+    if (focusedRecording()) {
+        text(String(u8"Nahrávám") + cs::divider + cs::attemptLabel + " " + String(view.savedTakes + 1),
+             modes, s::workspaceTitle, s::armedInk, false, true);
+        if (isPositiveAndBelow(view.selected, int(song.tracks.size())) &&
+            !song.tracks[view.selected].inputs.isEmpty() && performance->captures(song.tracks[view.selected].id))
+            signalBounds = band.removeFromRight(s::inspectorWidth)
+                               .withSizeKeepingCentre(s::inspectorWidth, s::button);
+        return;
+    }
+    auto tab = [&](const String& name, Icon icon, bool current, Handler action) {
+        auto* b = button(name, modes.removeFromLeft(140).reduced(s::grid, 0), std::move(action),
+                         current ? selected : plain, {}, icon);
+        b->setToggleState(current, dontSendNotification);
+    };
+    tab(cs::playMode, Icon::playMode, !view.editing && !view.mixing, [this] { editMode(false); });
+    tab(cs::editMode, Icon::editMode, view.editing, [this] { editMode(true); });
+    tab(cs::mixMode, Icon::mixMode, view.mixing, [this] { mixMode(false); });
+    scaleSelector(band.removeFromRight(190));
+    band.removeFromRight(s::gap);
+    auto* detail = button(String(u8"Pokročilé"), band.removeFromRight(148).withHeight(s::button)
+                          .translated(0, (top.getHeight() - s::button) / 2), [this] {
+        settings.advanced = !settings.advanced;
+        if (!settings.save(settingsFile))
+            status(cs::failed);
+        triggerAsyncUpdate();
+    }, settings.advanced ? pillOn : pillOff);
+    detail->setToggleState(settings.advanced, dontSendNotification);
+    detail->setTooltip(String(u8"Zobrazit podrobné ovládání aparátu a skrýt tipy"));
 }
 
 void Studio::deviceStatus(Rect bounds) {
@@ -135,7 +199,8 @@ void Studio::projectTransport(Rect bounds) {
     meterButton->setEnabled(!performance);
     meterButton->getProperties().set("number", true);
     auto right = row.removeFromRight(s::transportSide);
-    const int controlsWidth = s::transport + 2 * s::recordButton + 3 * s::gap;
+    constexpr int actionWidth = 128;
+    const int controlsWidth = s::transport + 2 * actionWidth + 3 * s::gap;
     row = row.withLeft(row.getCentreX() - controlsWidth / 2);
     auto* start = button(cs::atStart, row.removeFromLeft(s::transport + s::gap)
                                          .withSizeKeepingCentre(s::transport, s::transport),
@@ -148,27 +213,24 @@ void Studio::projectTransport(Rect bounds) {
     const bool recordingNow = performance && performance->recording;
     const bool playingNow = performance && !recordingNow;
     auto control = [&] {
-        return row.removeFromLeft(s::recordButton + s::gap)
-            .withSizeKeepingCentre(s::recordButton, s::recordButton);
+        return row.removeFromLeft(actionWidth + s::gap)
+            .withSizeKeepingCentre(actionWidth, s::recordButton - s::grid);
     };
     auto* play = button(playingNow ? cs::stopSong : cs::playSong, control(), [this] {
         if (performance)
             stopFromTransport();
         else
             startProject(false);
-    }, roundPlay, {}, playingNow ? Icon::stop : Icon::play);
+    }, transportPlay, {}, playingNow ? Icon::stop : Icon::play);
     play->setEnabled(!recordingNow);
-    const auto recordZone = row.withWidth(s::recordButton + s::gap);
     auto* record = button(recordingNow ? cs::stopSong : cs::recordSong, control(), [this] {
         if (performance)
             stopFromTransport();
         else
             startProject(true);
-    }, recordingNow ? roundRecording : roundRecord, {}, recordingNow ? Icon::stop : Icon::none);
+    }, transportRecord, {}, recordingNow ? Icon::stop : Icon::none,
+       recordingNow ? cs::stopSong : cs::recordShort);
     record->setEnabled(!playingNow);
-    text(recordingNow ? cs::stopSong : cs::recordShort, recordZone.withTrimmedRight(s::grid)
-             .removeFromBottom(s::caption + s::grid).withTrimmedLeft(s::grid),
-         s::railLabel, recordingNow ? s::armedInk : s::muted);
     transportInfo = row.reduced(s::grid, s::gap);
 
     auto pill = [&](String name, int width, bool on, Handler action) {
@@ -268,14 +330,81 @@ void Studio::selectProjectTrack(int i) {
     triggerAsyncUpdate();
 }
 
+Icon Studio::trackIcon(int i) const {
+    const auto& t = song.tracks[i];
+    if (t.kind == "midi" || t.kind == "bici")
+        return Icon::drum;
+    if (t.kind == "podklad")
+        return Icon::waveform;
+    if (t.voice.preset == 2 || t.name.startsWithIgnoreCase("Bas"))
+        return Icon::bass;
+    if (t.kind == "kytara")
+        return Icon::guitar;
+    if (t.voice.preset == 1 || t.name.startsWithIgnoreCase(String(u8"Zpěv")))
+        return Icon::microphone;
+    return Icon::waveform;
+}
+
+s::Ink Studio::trackInk(int i) const {
+    switch (trackIcon(i)) {
+        case Icon::drum: return s::drums;
+        case Icon::bass: return s::bass;
+        case Icon::microphone: return s::voice;
+        case Icon::guitar:
+            return std::count_if(song.tracks.begin(), song.tracks.begin() + i,
+                [](const Track& t) { return t.kind == "kytara"; }) % 2 ? s::guitar2 : s::guitar;
+        default: return song.tracks[i].kind == "podklad" ? s::backing : s::other;
+    }
+}
+
+Reading Studio::trackSignal(const Track& track) const {
+    Reading result{};
+    for (const auto& input : track.inputs) {
+        const int channel = link.caps.inputs.indexOf(input);
+        if (channel < 0)
+            continue;
+        const auto level = link.audio.read(channel);
+        result.peak = std::max(result.peak, level.peak);
+        result.held = std::max(result.held, level.held);
+        result.clipped |= level.clipped;
+    }
+    return result;
+}
+
+void Studio::paintSignal(Graphics& g) {
+    if (signalBounds.isEmpty() || !isPositiveAndBelow(view.selected, int(song.tracks.size())))
+        return;
+    auto area = signalBounds;
+    const auto level = trackSignal(song.tracks[view.selected]);
+    const auto db = decibels(level.peak);
+    const auto ink = level.clipped ? s::clipping : db > -6 ? s::warning : db > -60 ? s::ready : s::muted;
+    const String state = level.clipped ? u8"Přebuzení • ztiš vstup a klikni"
+                       : db > -6 ? u8"Silný signál" : db > -60 ? u8"Signál v pořádku" : u8"Čekám na signál";
+    auto line = area.removeFromTop(s::workspaceTitle);
+    g.setColour(skin.colour(ink));
+    g.setFont(skin.font(s::caption, false, true));
+    g.drawText(state, line, Justification::centredLeft);
+    g.setFont(skin.font(s::caption, true));
+    g.drawText(db > -60 ? String(db, 1) + cs::db : cs::silence, line, Justification::centredRight);
+    constexpr int segments = 30;
+    for (int i = 0; i < segments; ++i) {
+        const int x = area.getX() + i * area.getWidth() / segments;
+        const float threshold = -60.f + 2 * i;
+        const auto colour = threshold >= -2 ? s::clipping : threshold >= -6 ? s::warning : s::ready;
+        g.setColour(skin.colour(db > threshold ? colour : s::line));
+        g.fillRect(x, area.getY() + 2, area.getWidth() / segments - 1, 8);
+    }
+}
+
 void Studio::projectTrack(int i, Rect bounds) {
     const auto& t = song.tracks[i];
     auto head = bounds.reduced(s::gap, s::grid);
-    auto nameArea = head.removeFromTop(s::inspectorRow);
+    auto nameArea = head.removeFromTop(s::inspectorRow).withTrimmedLeft(s::icon + s::grid)
+                        .withTrimmedRight(s::inset);
     const auto caption = t.kind == "midi" ? cs::midiModule : t.inputs.joinIntoString(" + ");
     auto* track = button(limit(skin.font(s::body, false, true), t.name,
-                               nameArea.getWidth() - 2 * s::inset), nameArea,
-                         [this, i] { selectProjectTrack(i); }, i == view.selected ? 1 : 0);
+                               nameArea.getWidth() - 2 * s::grid), nameArea,
+                         [this, i] { selectProjectTrack(i); }, trackTitle);
     track->setTooltip(t.name);
     track->setEnabled(!performance || !performance->recording);
     auto toggles = head.removeFromTop(s::inspectorRow).reduced(0, s::stroke);
@@ -283,7 +412,11 @@ void Studio::projectTrack(int i, Rect bounds) {
     const auto lost = missingPorts(t);
     const auto armLabel = t.armed ? cs::disarm : cs::arm;
     auto armArea = toggles.removeFromLeft(s::armWidth);
-    if (lost.isNotEmpty()) {
+    if (focusedRecording()) {
+        const auto label = performance->captures(t.id) ? cs::stateRecord : caption;
+        text(limit(skin.font(s::section, false, true), label, armArea.getWidth()), armArea, s::section,
+             performance->captures(t.id) ? s::armedInk : s::muted, false, true);
+    } else if (lost.isNotEmpty()) {
         auto* route = button(qualified(cs::chooseInput), armArea, [this, i] {
             beginRemap(i);
         }, plain, {}, Icon::none, cs::chooseInput);
@@ -320,13 +453,16 @@ void Studio::projectTrack(int i, Rect bounds) {
     };
     toggle(cs::mute, cs::muteShort, false, muteActive);
     toggle(cs::solo, cs::soloShort, true, soloActive);
+    if (focusedRecording())
+        return;
     head.removeFromBottom(s::traceHeight);
     if (lost.isNotEmpty())
         text(limit(skin.font(s::caption), lost, head.getWidth()), head, s::caption, s::warning);
     else if (t.kind == "kytara") {
         auto name = t.amp.enabled ? t.amp.name + (t.amp.modified ? "*" : "") : cs::bypass;
-        auto* badge = button(limit(skin.font(s::body, false, true), name, head.getWidth() - 2 * s::inset),
-                             head, [this, i] { openTrackSound(i); });
+        auto* badge = button(limit(skin.font(s::caption), name, head.getWidth() - 2 * s::grid),
+                             head, [this, i] { openTrackSound(i); }, soundLink);
+        badge->setTooltip(cs::advancedSound);
         badge->setEnabled(!performance || !performance->recording || i == view.selected);
         if (i == view.selected)
             soundBadge = badge;
@@ -336,9 +472,10 @@ void Studio::projectTrack(int i, Rect bounds) {
 }
 
 void Studio::playInspector(Rect area) {
+    const int gap = settings.advanced && area.getHeight() < 510 ? s::grid : s::inspectorGap;
     auto row = [&](int height = s::inspectorRow) {
         auto part = area.removeFromTop(height);
-        area.removeFromTop(s::inspectorGap);
+        area.removeFromTop(gap);
         return part;
     };
     if (!isPositiveAndBelow(view.selected, (int)song.tracks.size())) {
@@ -350,18 +487,24 @@ void Studio::playInspector(Rect area) {
     const auto input = lost.isNotEmpty() ? lost : t.kind == "midi" ? cs::midiModule : t.inputs.joinIntoString(" + ");
     auto title = row();
     text(limit(skin.font(s::workspaceTitle, false, true), t.name, title.getWidth()), title,
-         s::workspaceTitle, s::chalk, false, true);
+         s::workspaceTitle, trackInk(view.selected), false, true);
+    if (!t.inputs.isEmpty() && lost.isEmpty() && link.online)
+        signalBounds = row(s::button);
     auto connection = row(t.kind == "kytara" ? s::inspectorRow : s::caption + s::grid);
-    if (t.kind == "kytara" && lost.isEmpty())
-        button(cs::monitorHelp, connection.removeFromRight(s::nameWidth), [this] {
+    if (t.kind == "kytara" && lost.isEmpty() && !t.inputs.isEmpty())
+        button(cs::monitorHelp, connection.removeFromRight(190), [this] {
             monitorHelpOpen = !monitorHelpOpen;
             triggerAsyncUpdate();
         });
-    text(limit(skin.font(s::caption, true), input, connection.getWidth()), connection,
-         s::caption, lost.isEmpty() ? s::muted : s::warning, true);
+    const bool missing = lost.isNotEmpty() || (t.kind == "midi" ? activeMidi.isEmpty()
+                                                    : t.inputs.isEmpty() && t.kind != "podklad");
+    text(limit(skin.font(s::caption, true), missing ? cs::inputUnavailable : input,
+               connection.getWidth()), connection, s::caption, missing ? s::warning : s::muted, true);
     if (!monitorHelpOpen && (t.kind == "kytara" || t.kind == "jine")) {
-        text(cs::voicePanel.toUpperCase(), row(s::caption + s::grid), s::section, s::navigationInk,
-             false, true);
+        auto soundTitle = row(s::caption + s::grid);
+        text(cs::voicePanel.toUpperCase(), soundTitle, s::section, s::navigationInk, false, true);
+        if (t.kind == "kytara" && !t.amp.enabled)
+            text(cs::bypass, soundTitle, s::caption, s::muted, false, false, true);
         if (t.kind == "kytara") {
             for (int r = 0; r < 2; ++r) {
                 auto presetsRow = row(s::button);
@@ -384,10 +527,14 @@ void Studio::playInspector(Rect area) {
                     applyTrackSound(false);
                 });
             };
-            sound(cs::drive, &AmpParameters::drive);
-            sound(cs::bass, &AmpParameters::bass);
-            sound(cs::middle, &AmpParameters::mid);
-            sound(cs::treble, &AmpParameters::treble);
+            if (t.amp.enabled) {
+                sound(cs::drive, &AmpParameters::drive);
+                if (settings.advanced && (performance || area.getHeight() >= 7 * (s::inspectorRow + gap) + s::caption + s::grid)) {
+                    sound(cs::bass, &AmpParameters::bass);
+                    sound(cs::middle, &AmpParameters::mid);
+                    sound(cs::treble, &AmpParameters::treble);
+                }
+            }
         }
         button(t.kind == "kytara" ? cs::ampPage : cs::voicePanel, row(), [this] {
             openTrackSound(view.selected);
@@ -408,7 +555,9 @@ void Studio::playInspector(Rect area) {
             triggerAsyncUpdate();
         });
         auto delay = row(s::caption + s::grid);
-        text(limit(skin.font(s::caption), latencyLabel(), delay.getWidth()), delay, s::caption, s::muted);
+        const bool slow = projectMonitor && listeningDelaySamples() > .015 * link.current.rate;
+        text(limit(skin.font(s::caption), latencyLabel(), delay.getWidth()), delay,
+             s::caption, slow ? s::warning : s::muted);
         if (t.group.isNotEmpty())
             for (const auto& member : song.tracks) {
                 if (member.group != t.group || member.kind != "midi")
@@ -432,11 +581,6 @@ void Studio::playInspector(Rect area) {
                        });
                 break;
             }
-        button(cs::addBacking, row(), [this] { chooseImport(); })->setEnabled(!importing.valid());
-        button(importAtCursor ? cs::atCursor : cs::atBeginning, row(), [this] {
-            importAtCursor = !importAtCursor;
-            triggerAsyncUpdate();
-        });
     }
 }
 } // namespace rocker

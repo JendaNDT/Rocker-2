@@ -490,8 +490,10 @@ void Studio::projectTick() {
                     }
                 }
     }
-    if (page == Page::project && !performance && !view.mixing)
+    if (page == Page::project && !performance && !view.mixing) {
         repaint(timelineArea.withWidth(s::trackHead));
+        repaint(signalBounds);
+    }
     if (performance && (page == Page::project || diagnosing))
         repaint();
     auto now = Time::getMillisecondCounterHiRes();
@@ -738,15 +740,14 @@ void Studio::projectPage(Rect area) {
         text(message, footer, s::body, s::warning);
         return;
     }
-    workspaceHeading = area.removeFromTop(s::workspaceHeader);
+    workspaceHeading = area.removeFromTop(s::workspaceHeader + s::button + 2 * s::grid);
     projectTransport(area.removeFromBottom(s::workspaceFooter));
-    auto heading = workspaceHeading.reduced(s::inset, 0);
+    auto header = workspaceHeading;
+    workspaceModes(header.removeFromTop(s::workspaceHeader));
+    auto heading = header.reduced(s::inset, 0);
     auto control = [&](int width) {
         return cell(heading, width).withSizeKeepingCentre(width, s::button);
     };
-    auto titleArea = control(s::labelWidth);
-    text(limit(skin.font(s::workspaceTitle, false, true), song.title, titleArea.getWidth()),
-         titleArea, s::workspaceTitle, s::chalk, false, true);
     button(cs::distantView, control(s::compactButton), [this] { toggleDistant(); },
            plain, {}, Icon::distant);
     if (offerDistant)
@@ -779,13 +780,47 @@ void Studio::projectPage(Rect area) {
         button(cs::zoomIn, control(s::button), [this] { editKey(KeyPress('+')); }, plain, {}, Icon::plus, " ");
         button(cs::zoomOut, control(s::button), [this] { editKey(KeyPress('-')); }, plain, {}, Icon::minus, " ");
     }
-    if ((view.editing || view.mixing || soundDeckOpen) &&
+    if (!view.editing && !view.mixing) {
+        auto* focus = button(String(u8"Soustředění"), control(s::clipWidth), [this] {
+            settings.focusRecording = !settings.focusRecording;
+            if (!settings.save(settingsFile))
+                status(cs::failed);
+            triggerAsyncUpdate();
+        }, settings.focusRecording ? pillOn : pillOff);
+        focus->setToggleState(settings.focusRecording, dontSendNotification);
+        focus->setTooltip(String(u8"Při nahrávání skrýt postranní ovládání"));
+    }
+    if ((focusedRecording() || view.editing || view.mixing || soundDeckOpen) &&
         isPositiveAndBelow(view.selected, int(song.tracks.size())) && song.tracks[view.selected].kind == "kytara")
         button(cs::monitorHelp, control(s::nameWidth), [this] {
             monitorHelpOpen = !monitorHelpOpen;
             triggerAsyncUpdate();
         });
     cueBounds = heading;
+    if (!performance && song.cues.empty()) {
+        if (settings.advanced || !link.online)
+            deviceStatus(heading);
+        else {
+            const bool armed = std::any_of(song.tracks.begin(), song.tracks.end(),
+                                           [](const Track& t) { return t.armed; });
+            const auto* current = isPositiveAndBelow(view.selected, int(song.tracks.size()))
+                                      ? &song.tracks[view.selected] : nullptr;
+            const String tip = view.editing ? u8"Přetáhni klip nebo díl. S Ctrl nebo ⌘ vytvoříš kopii."
+                            : view.mixing ? u8"Kliknutím na časovou osu vyber začátek poslechu."
+                            : song.tracks.empty() ? u8"Začni přidáním stopy nebo podkladu."
+                            : current && missingPorts(*current).isNotEmpty()
+                                ? u8"Vstup je odpojený. U stopy klikni na Vybrat vstup."
+                            : current && current->kind == "midi" && activeMidi.isEmpty()
+                                ? u8"V Zapojení vyber MIDI zařízení pro bicí."
+                            : current && (current->kind == "kytara" || current->kind == "jine") &&
+                              current->inputs.isEmpty()
+                                ? u8"Klikni na Nastavit stopu a vyber vstup."
+                            : armed ? u8"R  Nahrát     •     Mezerník  Přehrát / zastavit"
+                                    : u8"U stopy, do které chceš nahrávat, klikni na Připravit.";
+            text(limit(skin.font(s::caption), tip, heading.getWidth()), heading, s::caption,
+                 s::muted, false, false, true);
+        }
+    }
     const bool mismatched = link.online && link.current.rate != song.grid.rate;
     if (mismatched && !performance) {
         auto rateRow = row(area);
@@ -823,8 +858,10 @@ void Studio::projectPage(Rect area) {
         return;
     }
     auto notice = area.removeFromBottom(s::button).reduced(s::inset, 0);
+    auto disk = notice.removeFromRight(s::nameWidth);
+    notice.removeFromRight(s::gap);
     takeActions(notice);
-    if (browsingVersions || soundDeckOpen) {
+    if ((browsingVersions || soundDeckOpen) && !focusedRecording()) {
         auto foot = area.removeFromBottom(soundDeckOpen ? s::soundDeck : s::songDeck);
         panels.push_back(foot);
         foot.reduce(s::inset, s::gap);
@@ -832,14 +869,13 @@ void Studio::projectPage(Rect area) {
             versionsDeck(foot);
         else
             trackSoundDeck(foot);
-    } else {
+    } else if (!focusedRecording()) {
         inspectorBounds = area.removeFromRight(s::inspectorWidth);
         if (view.editing)
             editDeck(inspectorBounds.reduced(s::inset));
         else
             playInspector(inspectorBounds.reduced(s::inset));
     }
-    auto disk = notice.removeFromRight(s::labelWidth);
     const int channels = std::max(
         1, std::accumulate(song.tracks.begin(), song.tracks.end(), 0, [](int n, const Track& t) {
             return n + (t.armed ? std::max(1, t.inputs.size()) : 0);
@@ -866,8 +902,9 @@ void Studio::projectPage(Rect area) {
     }
     text(cs::bars, ruler.withWidth(s::trackHead).withTrimmedLeft(s::inset), s::caption,
          s::chalk, false, true);
-    const int laneHeight = s::workspaceLane;
     auto trackCommands = area.removeFromBottom(s::button);
+    const int laneHeight = jlimit(s::workspaceLane, 112,
+        area.getHeight() / std::max(1, int(song.tracks.size())));
     timelineArea = area;
     lanes.clear();
     const int visible = std::max(1, timelineArea.getHeight() / laneHeight);
@@ -881,6 +918,13 @@ void Studio::projectPage(Rect area) {
     }
     if (!performance) {
         button(cs::newTrack, cell(trackCommands, s::clipWidth), [this] { editTrack(true); });
+        button(cs::addBacking, cell(trackCommands, 176), [this] {
+            chooseImport();
+        })->setEnabled(!importing.valid());
+        button(importAtCursor ? cs::atCursor : cs::atBeginning, cell(trackCommands, 192), [this] {
+            importAtCursor = !importAtCursor;
+            triggerAsyncUpdate();
+        });
         if (firstTrack > 0)
             button(cs::prevTracks, cell(trackCommands, s::clipWidth), [this] {
                 selectProjectTrack(std::max(0, firstTrack - 1));
@@ -949,6 +993,7 @@ void Studio::paintProject(Graphics& g) {
         return;
     }
     paintTransport(g);
+    paintSignal(g);
     if (view.mixing && exporting)
         return;
     if (view.mixing)
@@ -988,27 +1033,35 @@ void Studio::paintProject(Graphics& g) {
         auto lane = lanes[i].withTrimmedLeft(s::trackHead);
         g.setColour(skin.colour(s::line));
         g.drawHorizontalLine(lane.getBottom() - 1, (float)lane.getX(), (float)lane.getRight());
-        const auto guitarsBefore = t.kind == "kytara" ?
-            std::count_if(song.tracks.begin(), song.tracks.begin() + trackIndex,
-                          [](const Track& track) { return track.kind == "kytara"; }) : 0;
-        const auto ink = t.kind == "kytara" ? (guitarsBefore % 2 ? s::guitar2 : s::guitar)
-                       : (t.kind == "bici" || t.kind == "midi") ? s::drums
-                       : t.kind == "podklad" ? s::backing
-                       : t.voice.preset == 2 ? s::bass
-                       : t.voice.preset == 1 ? s::voice : s::other;
+        const auto ink = trackInk(int(trackIndex));
         const bool quiet = t.mute || (!t.solo && hasSolo);
         if (!view.mixing) {
             auto head = lanes[i].withWidth(s::trackHead);
-            g.setColour(skin.colour(view.selected == firstTrack + (int)i ? s::accentSurface : s::panel));
+            g.setColour(skin.colour(s::panel).interpolatedWith(skin.colour(ink),
+                        view.selected == int(trackIndex) ? .13f : 0.f));
             g.fillRect(head);
             g.setColour(skin.colour(ink));
             g.fillRect(head.removeFromLeft(s::grid));
-            if (!quiet && !t.inputs.isEmpty() && missingPorts(t).isEmpty()) {
-                const auto peak = link.audio.read(link.caps.inputs.indexOf(t.inputs[0])).peak;
+            auto glyph = head.reduced(s::gap - s::grid, s::grid).removeFromTop(s::inspectorRow)
+                             .removeFromLeft(s::icon);
+            paintIcon(g, trackIcon(int(trackIndex)), skin.colour(ink), glyph.toFloat());
+
+            if (!t.inputs.isEmpty() && missingPorts(t).isEmpty()) {
+                const auto signal = trackSignal(t);
+                const auto peak = signal.peak;
+                if (signal.clipped) {
+                    auto warning = glyph.withX(head.getRight() - s::gap - s::inset)
+                                       .withSizeKeepingCentre(s::inset, s::inset);
+                    g.setColour(skin.colour(s::clipping));
+                    g.fillEllipse(warning.toFloat());
+                    g.setColour(skin.colour(s::background));
+                    g.setFont(skin.font(s::caption, false, true));
+                    g.drawText("!", warning, Justification::centred);
+                }
                 auto meter = head.reduced(s::gap, s::grid).removeFromBottom(s::traceHeight);
                 g.setColour(skin.colour(s::raised));
                 g.fillRect(meter);
-                g.setColour(skin.colour(peak >= 0.98855f ? s::clipping : s::ready));
+                g.setColour(skin.colour(signal.clipped ? s::clipping : s::ready));
                 g.fillRect(meter.withWidth(roundToInt(meter.getWidth() *
                     std::clamp((decibels(peak) + 60.f) / 60.f, 0.f, 1.f))));
             }
@@ -1028,9 +1081,12 @@ void Studio::paintProject(Graphics& g) {
                 const auto trackColour = skin.colour(ink);
                 const auto clipInk = quiet ? trackColour.withAlpha(s::disabledOpacity) : trackColour;
                 g.setColour(clipInk.withMultipliedAlpha(s::clipFillOpacity));
-                g.fillRect(bounds);
+                g.fillRoundedRectangle(bounds.toFloat(), s::radius);
+                if (bounds.getWidth() > 2 * s::radius) {
+                    g.setColour(clipInk.withMultipliedAlpha(.7f));
+                    g.drawRoundedRectangle(bounds.toFloat().reduced(.5f), s::radius, 1.f);
+                }
                 g.setColour(clipInk);
-                g.fillRect(bounds.withHeight(s::stroke));
                 for (int px = bounds.getX(); px < bounds.getRight(); ++px) {
                     auto source = c.offset + begin - c.position +
                                   (Frame)((double)(px - axis.getX()) * (last - begin) / axis.getWidth());
@@ -1038,7 +1094,7 @@ void Studio::paintProject(Graphics& g) {
                     int width = std::min<Frame>(c.offset + c.length - source,
                                                 std::max<Frame>(1, (last - begin) / axis.getWidth()));
                     float peak = cache->second->peak(source, width);
-                    float height = std::max(1.f, std::min(1.f, peak) * bounds.getHeight() / 2);
+                    float height = std::max(1.f, std::sqrt(jlimit(0.f, 1.f, peak)) * (bounds.getHeight() / 2 - s::grid));
                     g.drawVerticalLine(px, bounds.getCentreY() - height, bounds.getCentreY() + height);
                 }
             }
@@ -1086,10 +1142,21 @@ void Studio::paintProject(Graphics& g) {
         }
     if (pos >= begin && pos <= last) {
         g.setColour(skin.colour(s::playhead));
+        const float px = float(x(pos)), y = float(ruler.getY());
+        Path marker;
+        marker.addTriangle(px - 6, y, px + 8, y, px + 1, y + 9);
+        g.fillPath(marker);
         g.fillRect(x(pos), ruler.getY(), s::stroke, timelineArea.getBottom() - ruler.getY());
     }
 }
 void Studio::mouseDown(const MouseEvent& event) {
+    if (page == Page::project && signalBounds.contains(event.getPosition()) &&
+        isPositiveAndBelow(view.selected, int(song.tracks.size()))) {
+        for (auto& input : song.tracks[view.selected].inputs)
+            if (const int port = link.caps.inputs.indexOf(input); port >= 0)
+                link.audio.clearClip(port);
+        return;
+    }
     if (page != Page::project || performance || view.distant)
         return;
     if (view.mixing && exporting)

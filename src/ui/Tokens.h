@@ -6,24 +6,24 @@ struct Ink {
     juce::uint32 graphite, porcelain;
     juce::Colour get(bool dark) const { return juce::Colour(dark ? graphite : porcelain); }
 };
-inline constexpr Ink background{0xff191a18, 0xfff4f6f8}, panel{0xff262723, 0xfffdfefe},
-    rail{0xff232421, 0xffe5eaf0}, headerSurface{0xff2c2d28, 0xffffffff},
-    raised{0xff373832, 0xfff9fbfd}, line{0xff575951, 0xffadb9c6},
-    barGrid{0xff53544c, 0xffb8c4d1}, beatGrid{0xff353630, 0xffd4dce3},
-    chalk{0xfff6f0dd, 0xff172a41}, muted{0xffbdb9aa, 0xff4b6173}, faint{0xffa3a294, 0xff536677},
-    accent{0xfff2bd6c, 0xff255597}, onAccent{0xff332516, 0xffffffff},
+inline constexpr Ink background{0xff141618, 0xfff4f6f8}, panel{0xff1e2125, 0xfffdfefe},
+    rail{0xff191b1e, 0xffe5eaf0}, headerSurface{0xff1e2125, 0xffffffff},
+    raised{0xff292d32, 0xfff9fbfd}, line{0xff444b53, 0xffadb9c6},
+    barGrid{0xff444a52, 0xffb8c4d1}, beatGrid{0xff292e33, 0xffd4dce3},
+    chalk{0xfff3f4f6, 0xff172a41}, muted{0xffb3bcc7, 0xff4b6173}, faint{0xffa2adbb, 0xff536677},
+    accent{0xffffbd68, 0xff255597}, onAccent{0xff332516, 0xffffffff},
     accentSurface{0xff453d2e, 0xffdce6f3}, record{0xfff48077, 0xffa72c43},
-    recording{0xfff48077, 0xffa72c43}, playhead{0xfff6f0dd, 0xff172a41},
-    selection{0xfff2bd6c, 0xff255597}, warning{0xffffc36a, 0xff805500},
+    recording{0xfff48077, 0xffa72c43}, playhead{0xfff3f4f6, 0xff172a41},
+    selection{0xffffbd68, 0xff255597}, warning{0xffffc36a, 0xff805500},
     clipping{0xffff914f, 0xff9f380b}, ready{0xff92d0a8, 0xff16694f};
-inline constexpr Ink drums{0xff89c9bd, 0xff15736f}, guitar{0xffe7b56c, 0xff2a599c},
-    guitar2{0xffe8a1ba, 0xff954866}, bass{0xffb6acd4, 0xff735397}, voice{0xff92c2e4, 0xff286583},
+inline constexpr Ink drums{0xff64d6be, 0xff15736f}, guitar{0xffffbd68, 0xff2a599c},
+    guitar2{0xffe8a1ba, 0xff954866}, bass{0xffab9aff, 0xff735397}, voice{0xff80baff, 0xff286583},
     backing{0xffb6c0c4, 0xff536776}, other{0xffbcc58e, 0xff596423};
 inline constexpr Ink intro{0xffaab3e5, 0xff525f8e}, verse{0xff89c9bd, 0xff15736f},
     chorus{0xffe7b56c, 0xff2a599c}, bridge{0xffe8a591, 0xff925645}, solo{0xffc5aadb, 0xff76518a},
-    ending{0xffb6c0c4, 0xff536776}, navigationInk{0xffbdb9aa, 0xff4b6173}, armedInk{0xffffa69e, 0xff962039};
+    ending{0xffb6c0c4, 0xff536776}, navigationInk{0xffb3bcc7, 0xff4b6173}, armedInk{0xffffa69e, 0xff962039};
 inline constexpr float selectionOpacity = 0.22f, disabledOpacity = 0.5f;
-inline constexpr int graphiteRadius = 8, porcelainRadius = 3, lightTransportRadius = 6;
+inline constexpr int graphiteRadius = 8, porcelainRadius = 6, lightTransportRadius = 6;
 inline constexpr int grid = 4, button = 32, transport = 44, recordButton = 52, radius = 4, tapeCut = 8,
                      tapeAngle = 45, target = 32, icon = 20, stroke = 2, hairline = 1, recordFrame = 6,
                      minWidth = 1280, minHeight = 720;

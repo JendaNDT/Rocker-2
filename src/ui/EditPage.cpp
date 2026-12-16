@@ -126,9 +126,28 @@ void Studio::editOp(EditOp op) {
             pick({});
         break;
     case EditOp::move:
-        label = cs::move;
-        changed = moveSpan(song, track, span, dragTarget, id);
+        if (!canDropClip()) {
+            status(String(u8"Vyber volné místo na kompatibilní stopě."));
+            return;
+        }
+        label = copyClip ? cs::copy : cs::move;
+        if (!copyClip && dropTrack == view.selected)
+            changed = moveSpan(song, track, span, dragTarget, id);
+        else {
+            auto part = copySpan(song, track, span, id);
+            Song result = song;
+            if ((copyClip || eraseSpan(result, track, span, id)) &&
+                pasteAt(result, song.tracks[dropTrack].id, dragTarget, part)) {
+                song = std::move(result);
+                changed = true;
+            }
+        }
         if (changed) {
+            if (view.selected != dropTrack) {
+                view.selected = dropTrack;
+                projectMonitor = 0;
+                configureSongMonitor();
+            }
             pick({dragTarget, dragTarget + span.length()});
             view.cursor = dragTarget;
         }
@@ -571,6 +590,8 @@ void Studio::editMouseDown(const MouseEvent& e) {
     const auto axis = ruler.withTrimmedLeft(s::trackHead);
     pointer = e.getPosition();
     dragged = false;
+    dropTrack = -1;
+    copyClip = e.mods.isCtrlDown() || e.mods.isCommandDown();
     drag = Drag::none;
     if (!axis.withBottom(timelineArea.getBottom()).contains(pointer))
         return;
@@ -649,12 +670,40 @@ void Studio::editMouseDown(const MouseEvent& e) {
     saveView();
     triggerAsyncUpdate();
 }
+bool Studio::canDropClip() const {
+    if (!isPositiveAndBelow(dropTrack, int(song.tracks.size())) ||
+        !isPositiveAndBelow(view.selected, int(song.tracks.size())) || !selection().valid())
+        return false;
+    if (dropTrack == view.selected && !copyClip)
+        return true;
+    const auto& from = song.tracks[view.selected];
+    const auto& to = song.tracks[dropTrack];
+    if ((from.kind == "midi") != (to.kind == "midi") ||
+        (dropTrack != view.selected && (from.group.isNotEmpty() || to.group.isNotEmpty())))
+        return false;
+    const auto end = dragTarget + selection().length();
+    for (const auto& clip : song.clips)
+        if (song.linkedTrack(clip.track, to.id) && clip.position < end &&
+            clip.position + clip.length > dragTarget)
+            return false;
+    for (const auto& group : song.groups)
+        if (song.linkedTrack(group.track, to.id) && group.from < end && group.to > dragTarget)
+            return false;
+    return true;
+}
+
 void Studio::mouseDrag(const MouseEvent& e) {
     if (drag == Drag::none || page != Page::project || !view.editing || performance ||
         !e.mouseWasDraggedSinceMouseDown())
         return;
     dragged = true;
     pointer = e.getPosition();
+    if (drag == Drag::move) {
+        dropTrack = -1;
+        for (size_t i = 0; i < lanes.size(); ++i)
+            if (lanes[i].withTrimmedLeft(s::trackHead).contains(pointer))
+                dropTrack = firstTrack + int(i);
+    }
     auto axis = ruler.withTrimmedLeft(s::trackHead);
     double now = Time::getMillisecondCounterHiRes();
     if (now - lastPan > 240 && (e.x < axis.getX() || e.x >= axis.getRight())) {
@@ -688,20 +737,23 @@ void Studio::mouseDrag(const MouseEvent& e) {
     }
     repaint();
 }
+int Studio::sectionInsertion() const {
+    if (song.order.empty())
+        return targetBar >= song.bars * .5 ? 1 : 0;
+    int insertion = 0;
+    while (insertion < int(song.order.size()) &&
+           targetBar >= song.startBar(insertion) + song.order[insertion].length * .5)
+        ++insertion;
+    return insertion;
+}
+
 void Studio::mouseUp(const MouseEvent&) {
     if (!view.editing || drag == Drag::none)
         return;
     if (dragged && drag == Drag::tapeEdge)
         tapeAction(TapeAction::resize, targetBar - song.startBar(selectedOccurrence));
     else if (dragged && drag == Drag::tapeMove) {
-        int insertion = 0;
-        if (song.order.empty())
-            insertion = targetBar >= song.bars * .5 ? 1 : 0;
-        else
-            while (insertion < (int)song.order.size() &&
-                   targetBar >= song.startBar(insertion) + song.order[insertion].length * .5)
-                ++insertion;
-        tapeAction(copyingSection ? TapeAction::repeat : TapeAction::move, insertion);
+        tapeAction(copyingSection ? TapeAction::repeat : TapeAction::move, sectionInsertion());
     } else if (dragged && (drag == Drag::takeLeft || drag == Drag::takeRight)) {
         if (auto* group = song.groupAt(selectedTrack(), selection().from, selection().to)) {
             const auto previousFrom = group->from, previousTo = group->to;
@@ -765,9 +817,26 @@ void Studio::paintEditOverlay(Graphics& g) {
         span.to = std::max(dragTarget, span.from + 1);
     if (span.valid()) {
         auto bounds = axis.withLeft(pixelAt(span.from)).withRight(pixelAt(span.to));
-        g.setColour(skin.colour(s::selection).withAlpha(s::selectionOpacity));
+        auto ink = s::selection;
+        if (dragged && drag == Drag::move) {
+            const int lane = dropTrack - firstTrack;
+            if (!isPositiveAndBelow(lane, int(lanes.size())))
+                return;
+            bounds = bounds.getIntersection(lanes[lane]).reduced(0, s::grid);
+            const bool valid = canDropClip();
+            ink = valid ? s::ready : s::record;
+            const String label = valid ? (copyClip ? cs::copy : cs::move) + cs::divider +
+                                         song.tracks[dropTrack].name : String(u8"Sem nelze vložit");
+            auto target = axis.withHeight(s::button).withY(bounds.getY());
+            g.setColour(skin.colour(s::panel));
+            g.fillRect(target);
+            g.setColour(skin.colour(ink));
+            g.setFont(skin.font(s::body, false, true));
+            g.drawText(label, target, Justification::centred);
+        }
+        g.setColour(skin.colour(ink).withAlpha(s::selectionOpacity));
         g.fillRect(bounds);
-        g.setColour(skin.colour(s::selection));
+        g.setColour(skin.colour(ink));
         g.drawRect(bounds, s::stroke);
     }
 }

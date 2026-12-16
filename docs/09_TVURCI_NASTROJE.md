@@ -8,6 +8,14 @@ V **Nápadech** vyber vstup a zapni **Čekat na hraní**. První signál nad −
 
 V **Nové skladbě** najdeš kromě výchozího nastavení šablony **Kapela** a **Kytara a zpěv**. Kapela přidá k nastaveným bicím dvě kytary s panoramou na opačných stranách, basu a zpěv.
 
+## Při hraní a střihu
+
+V **Hraj** vyber stopu, zkontroluj vstup a klikni na **Připravit**. Pravý panel ukazuje úroveň nejsilnějšího kanálu. Při přebuzení stáhni citlivost na zvukovce a klikni na měřák. Při zapnutém odposlechu se zpoždění nad 15 ms zvýrazní. U kytary vyber zvuk aparátu, tím se objeví ovládání zkreslení. Podrobnější ekvalizér otevřeš přes **Pokročilé**.
+
+**Soustředění** při nahrávání v režimu Hraj schová boční ovládání. Stejným tlačítkem ho můžeš kdykoliv vrátit i během záznamu. Po zastavení se vrátí automaticky. Volba se spolu s měřítkem a nastavením **Pokročilé** ukládá pro další spuštění.
+
+Ve **Stříhej** přetáhni klip za jeho střed do volného místa v jiné samostatné stopě stejného typu zvuku. Zvuk nelze přetáhnout na MIDI. Při přesunu mezi stopami Rocker chrání obsazené místo. Pro kopii drž při začátku tažení **Ctrl** nebo **⌘**. Při tažení dílu skladby v horním pruhu ukáže značka místo vložení. Stejná klávesa zde vytvoří propojené opakování. Přetažením okraje klip nebo díl zkrátíš či prodloužíš.
+
 ## Příprava a zálohování
 
 V levé liště otevři **Nástroje → Příprava**. Vyber stopu, zahraj a stiskni **Obnovit kontrolu**. Zkontroluj přiřazení vstupu, špičku signálu, počet připravených stop, volné místo a odposlech. Při přebuzení sniž citlivost na zvukovce a smaž indikaci špičky.
