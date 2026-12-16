@@ -189,9 +189,16 @@ void Studio::configureSongMonitor() {
     auto& live = link.audio.live;
     live.monitor = Monitor::off;
     link.audio.drums.monitor = false;
+    link.audio.keys.silence();
     if (view.selected < 0 || view.selected >= (int)song.tracks.size())
         return;
     auto& t = song.tracks[view.selected];
+    if (t.kind == "keys") {
+        soundDeckOpen = namingPreset = false;
+        if (!t.mute && projectMonitor && keyboardMidi.isNotEmpty())
+            link.audio.keys.listen(t.keys, t.midiChannel, t.gainDb, t.pan);
+        return;
+    }
     if (t.kind == "midi") {
         link.audio.drums.kit = t.kit;
         link.audio.drums.monitor = !t.mute && activeMidi.isNotEmpty() && projectMonitor == 1;
@@ -280,7 +287,11 @@ void Studio::startProject(bool record, bool repair, TakeGroup* auditionGroup, bo
         return;
     }
     if (!library.load(song, projectDir)) {
-        status(cs::partialProject);
+        const bool unavailable = std::any_of(song.tracks.begin(), song.tracks.end(), [](const auto& t) {
+            return t.kind == "keys" && !instrumentApproved(t.keys);
+        });
+        status(unavailable ? String(u8"V režimu Hraj vyber znovu nástroj VST3i nebo vestavěný zvuk.") :
+                             cs::partialProject);
         return;
     }
     if (!listening && !record && !auditionGroup && view.cursor >= song.end())
@@ -351,15 +362,18 @@ void Studio::startProject(bool record, bool repair, TakeGroup* auditionGroup, bo
             return;
         }
         for (auto& t : capture.tracks)
-            if (t.armed && (t.kind == "midi"
-                                ? activeMidi.isEmpty()
+            if (t.armed && (t.isMidi()
+                                ? midiPort(t).isEmpty()
                                 : t.inputs.isEmpty() || missingPorts(t).isNotEmpty())) {
                 status(cs::missingInputs);
                 return;
             }
+        const bool keyboard = std::any_of(capture.tracks.begin(), capture.tracks.end(),
+                                          [](const auto& t) { return t.armed && t.kind == "keys"; });
+        const auto correctionKey = Settings::calibrationKey(link.current) +
+                                   (keyboard ? keyboardMidi : activeMidi);
         if (!p->arm(capture, projectDir, link.caps.inputs, latency, true,
-                    link.caps.outputLatency +
-                        settings.midiCorrections[Settings::calibrationKey(link.current) + activeMidi])) {
+                    link.caps.outputLatency + settings.midiCorrections[correctionKey])) {
             status(p->diskStop ? cs::diskFull : cs::armError);
             return;
         }
@@ -564,10 +578,15 @@ void Studio::projectPage(Rect area) {
                       [this](int i) { songTemplate = i; });
             if (editingTempo && !song.clips.empty())
                 text(cs::editTempoWarning, row(area), s::body, s::warning);
+        } else if (view.selected < (int)song.tracks.size() && song.tracks[view.selected].kind == "keys") {
+            text(String(u8"Zvuk a MIDI vstup vybereš v režimu Hraj."), row(area));
         } else if (view.selected < (int)song.tracks.size() && song.tracks[view.selected].kind == "midi") {
             auto& track = song.tracks[view.selected];
             combo(cs::kitPreset, row(area), cs::drumSounds, track.kit, [this](int i) { draftKind = i; });
         } else {
+            if (view.selected == (int)song.tracks.size())
+                button(String(u8"Klávesy (MIDI)"), row(area).withWidth(s::labelWidth),
+                       [this] { addKeyboard(); }, primary);
             if (view.selected == (int)song.tracks.size() && !drumTracks().empty())
                 button(cs::insertKit, row(area).withWidth(s::labelWidth), [this] {
                     auto tracks = drumTracks();
@@ -673,10 +692,11 @@ void Studio::projectPage(Rect area) {
                     if (draftTrack.trim().isEmpty())
                         return;
                     if (isPositiveAndBelow(view.selected, (int)song.tracks.size()) &&
-                        song.tracks[view.selected].kind == "midi") {
+                        song.tracks[view.selected].isMidi()) {
                         auto& t = song.tracks[view.selected];
                         t.name = draftTrack.trim();
-                        t.kit = std::clamp(draftKind, 0, 1);
+                        if (t.kind == "midi")
+                            t.kit = std::clamp(draftKind, 0, 1);
                         if (!library.load(song, projectDir)) {
                             status(cs::partialProject);
                             return;
@@ -810,6 +830,10 @@ void Studio::projectPage(Rect area) {
                             : song.tracks.empty() ? u8"Začni přidáním stopy nebo podkladu."
                             : current && missingPorts(*current).isNotEmpty()
                                 ? u8"Vstup je odpojený. U stopy klikni na Vybrat vstup."
+                            : current && current->kind == "keys" && keyboardMidi.isEmpty()
+                                ? u8"Připoj klávesy nebo otevři Piano Roll a vlož noty myší."
+                            : current && current->kind == "keys"
+                                ? u8"Dvojklik na klip otevře Piano Roll."
                             : current && current->kind == "midi" && activeMidi.isEmpty()
                                 ? u8"V Zapojení vyber MIDI zařízení pro bicí."
                             : current && (current->kind == "kytara" || current->kind == "jine") &&
@@ -1087,6 +1111,20 @@ void Studio::paintProject(Graphics& g) {
                     g.drawRoundedRectangle(bounds.toFloat().reduced(.5f), s::radius, 1.f);
                 }
                 g.setColour(clipInk);
+                if (t.kind == "keys") {
+                    Graphics::ScopedSaveState save(g);
+                    g.reduceClipRegion(bounds);
+                    for (const auto& note : cache->second->notes) {
+                        auto from = std::max(firstFrame, c.position - c.offset + note.start);
+                        auto to = std::min(lastFrame, c.position - c.offset + note.end);
+                        if (from >= to || to < begin || from >= last)
+                            continue;
+                        const int y = bounds.getCentreY() - (jlimit(36, 84, note.pitch) - 60) *
+                                      (bounds.getHeight() - 10) / 48;
+                        g.fillRect(x(from), y - 1, std::max(2, x(to) - x(from) - 1), 3);
+                    }
+                    return;
+                }
                 for (int px = bounds.getX(); px < bounds.getRight(); ++px) {
                     auto source = c.offset + begin - c.position +
                                   (Frame)((double)(px - axis.getX()) * (last - begin) / axis.getWidth());
@@ -1150,6 +1188,21 @@ void Studio::paintProject(Graphics& g) {
     }
 }
 void Studio::mouseDown(const MouseEvent& event) {
+    if (roll) {
+        rollDown(event);
+        return;
+    }
+    if (page == Page::project && !performance && !view.distant && !view.mixing &&
+        event.getNumberOfClicks() >= 2) {
+        for (size_t i = 0; i < lanes.size(); ++i)
+            if (lanes[i].withTrimmedLeft(s::trackHead).contains(event.getPosition()) &&
+                song.tracks[firstTrack + i].kind == "keys") {
+                selectProjectTrack(firstTrack + int(i));
+                view.cursor = frameAt(event.x);
+                openRoll(keyClipAt(view.cursor));
+                return;
+            }
+    }
     if (page == Page::project && signalBounds.contains(event.getPosition()) &&
         isPositiveAndBelow(view.selected, int(song.tracks.size()))) {
         for (auto& input : song.tracks[view.selected].inputs)
@@ -1187,6 +1240,8 @@ void Studio::mouseDown(const MouseEvent& event) {
     Frame begin = song.grid.beat(first * song.grid.beats),
           last = song.grid.beat((first + view.zoom) * song.grid.beats);
     view.cursor = begin + (Frame)((double)(event.x - axis.getX()) * (last - begin) / axis.getWidth());
+    if (!selectedTrack().isEmpty() && song.tracks[view.selected].kind == "keys")
+        triggerAsyncUpdate();
     saveView();
     repaint();
 }

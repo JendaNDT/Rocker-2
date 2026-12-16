@@ -157,6 +157,8 @@ var Song::json() const {
                        {"skupina", t.group},
                        {"skupinaDb", t.groupDb},
                        {"sadaMidi", t.kit},
+                       {"klavesy", t.kind == "keys" ? object({{"zvuk", t.keys.preset},
+                            {"kanal", t.midiChannel}, {"modul", t.keys.module}, {"stav", t.keys.state}}) : var()},
                        {"amp", t.kind == "kytara" ? t.amp.json() : var()},
                        {"zvuk", voice},
                        {"mix", object({{"mute", t.mute},
@@ -215,6 +217,7 @@ var Song::json() const {
         files.add(object({{"id", a.id},
                           {"soubor", a.path},
                           {"kanaly", a.channels},
+                          {"klavesy", a.keyboard},
                           {"delka", a.length},
                           {"sampleRate", grid.rate},
                           {"vznik", "nahravka"}}));
@@ -289,6 +292,14 @@ std::optional<Song> Song::parse(const var& v, bool& damaged) {
                               std::uint8_t(jlimit(0, 100, int(field(voice, "dozvuk", int(p.room)))))};
         }
         x.armed = field(t, "nahravat");
+        if (x.kind == "keys") {
+            const auto keys = field(t, "klavesy");
+            x.keys.preset = jlimit(0, 6, int(field(keys, "zvuk", 0)));
+            x.midiChannel = jlimit(0, 16, int(field(keys, "kanal", 0)));
+            x.keys.module = field(keys, "modul").toString();
+            x.keys.state = field(keys, "stav").toString();
+            x.inputs.clear();
+        }
         x.kit = jlimit(0, 1, (int)field(t, "sadaMidi", 0));
         x.group = field(t, "skupina").toString();
         x.groupDb = jlimit(-96.f, 6.f, (float)field(t, "skupinaDb", 0));
@@ -305,6 +316,7 @@ std::optional<Song> Song::parse(const var& v, bool& damaged) {
     for (auto& a : items(v, "zvuky")) {
         Asset x{field(a, "id").toString(), field(a, "soubor").toString(), field(a, "delka"),
                 field(a, "kanaly", 1)};
+        x.keyboard = x.path.endsWithIgnoreCase(".mid") && bool(field(a, "klavesy", false));
         if (x.id.isEmpty() || !safeWave(x.path) || x.length < 0 || x.channels < 1 || x.channels > 2 ||
             !assets.insert(x.id).second) {
             damaged = true;

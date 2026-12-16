@@ -1,5 +1,6 @@
 #pragma once
 #include "GuideRhythm.h"
+#include "Keyboard.h"
 #include <atomic>
 #include <thread>
 
@@ -21,12 +22,14 @@ struct MappedWave {
     std::unique_ptr<juce::TemporaryFile> preview;
     std::unique_ptr<juce::MemoryMappedAudioFormatReader> reader;
     std::vector<float> peaks;
+    std::vector<KeyNote> notes;
     float peak(Frame start, int length) const noexcept;
 };
 struct AudioLibrary {
     std::map<juce::String, std::shared_ptr<const MappedWave>> data;
     auto waveFor(const Track& track, const juce::String& id) const {
-        return data.find(track.kind == "midi" ? id + "#" + juce::String(track.kit) : id);
+        return data.find(track.kind == "keys" ? keyboardWaveKey(id, track.keys) :
+                         track.kind == "midi" ? id + "#" + juce::String(track.kit) : id);
     }
     bool load(const Song&, const juce::File&);
 };
@@ -99,6 +102,8 @@ class Playback {
 bool renderSong(const Song&, const AudioLibrary&, const juce::File& destination, Frame begin = 0,
                 Frame end = -1);
 struct MidiCapture {
+    bool keyboard = false;
+    int channel = 0;
     HitQueue queue;
     juce::File path;
     std::unique_ptr<juce::FileOutputStream> stream;

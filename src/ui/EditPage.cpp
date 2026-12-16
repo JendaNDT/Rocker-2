@@ -169,11 +169,12 @@ void Studio::editOp(EditOp op) {
         return;
     }
     song.commitClips();
+    const bool ready = song.tracks[view.selected].kind != "keys" || library.load(song, projectDir);
     history.remember(song, label);
     pendingSoundSave = Time::getMillisecondCounterHiRes() + 1200;
     reveal(view.cursor);
     saveView();
-    status(label);
+    status(ready ? label : cs::partialProject);
 }
 void Studio::undo(bool forward) {
     if (performance)
@@ -678,7 +679,7 @@ bool Studio::canDropClip() const {
         return true;
     const auto& from = song.tracks[view.selected];
     const auto& to = song.tracks[dropTrack];
-    if ((from.kind == "midi") != (to.kind == "midi") ||
+    if (from.isMidi() != to.isMidi() || (from.isMidi() && from.kind != to.kind) ||
         (dropTrack != view.selected && (from.group.isNotEmpty() || to.group.isNotEmpty())))
         return false;
     const auto end = dragTarget + selection().length();
@@ -693,6 +694,10 @@ bool Studio::canDropClip() const {
 }
 
 void Studio::mouseDrag(const MouseEvent& e) {
+    if (roll) {
+        rollDrag(e);
+        return;
+    }
     if (drag == Drag::none || page != Page::project || !view.editing || performance ||
         !e.mouseWasDraggedSinceMouseDown())
         return;
@@ -748,6 +753,8 @@ int Studio::sectionInsertion() const {
 }
 
 void Studio::mouseUp(const MouseEvent&) {
+    if (roll)
+        return;
     if (!view.editing || drag == Drag::none)
         return;
     if (dragged && drag == Drag::tapeEdge)

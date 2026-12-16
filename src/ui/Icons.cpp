@@ -6,7 +6,7 @@ namespace rocker {
 void paintIcon(juce::Graphics& g, Icon icon, juce::Colour ink, juce::Rectangle<float> bounds) {
     if (icon == Icon::none)
         return;
-    if (icon >= Icon::drum && icon <= Icon::waveform) {
+    if (icon >= Icon::drum && icon <= Icon::keyboard) {
         juce::Graphics::ScopedSaveState save(g);
         const float side = std::min(bounds.getWidth(), bounds.getHeight());
         g.addTransform(juce::AffineTransform::scale(side / 24.f)
@@ -15,7 +15,14 @@ void paintIcon(juce::Graphics& g, Icon icon, juce::Colour ink, juce::Rectangle<f
         auto line = [&](float x, float y, float endX, float endY) {
             g.drawLine(x, y, endX, endY, 1.8f);
         };
-        if (icon == Icon::drum) {
+        if (icon == Icon::keyboard) {
+            g.drawRoundedRectangle(2.f, 4.f, 20.f, 16.f, 2.f, 1.6f);
+            for (float x : {7.f, 12.f, 17.f}) {
+                line(x, 5, x, 20);
+                if (x != 12)
+                    g.fillRect(x - 1.5f, 4.f, 3.f, 9.f);
+            }
+        } else if (icon == Icon::drum) {
             g.drawEllipse(3.f, 7.f, 18.f, 6.f, 1.7f);
             line(3, 10, 3, 18);
             line(21, 10, 21, 18);

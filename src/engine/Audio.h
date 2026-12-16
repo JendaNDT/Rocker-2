@@ -1,5 +1,6 @@
 #pragma once
 #include "Live.h"
+#include "Keyboard.h"
 #include "Timeline.h"
 #include "IdeaInput.h"
 #include <atomic>
@@ -29,6 +30,7 @@ class Audio {
     std::atomic<float> peakLoad{0};
     Live live;
     DrumInput drums;
+    KeyboardInput keys;
     std::shared_ptr<IdeaInput> ideaInput;
     std::atomic<int> ideaPort{0};
     Timeline timeline;

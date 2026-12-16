@@ -66,8 +66,17 @@ void Studio::toggleMix(int i, bool solo) {
     auto& t = song.tracks[i];
     auto& flag = solo ? t.solo : t.mute;
     flag = !flag;
-    if (!performance || !performance->recording)
-        view.selected = i;
+    if (!performance || !performance->recording) {
+        const bool keyboard = t.kind == "keys" || (!selectedTrack().isEmpty() &&
+                                                    song.tracks[view.selected].kind == "keys");
+        if (keyboard) {
+            view.selected = i;
+            defaultMonitor();
+            configureSongMonitor();
+        } else
+            view.selected = i;
+    } else if (t.kind == "keys" && i == view.selected)
+        configureSongMonitor();
     if (performance)
         performance->playback.updateMix(song);
     saveSong();
@@ -370,10 +379,12 @@ void Studio::beginExport() {
     deliveringProject = projectDir;
     delivered = {};
     message.clear();
-    delivery = std::async(std::launch::async, [copy = song, dir = projectDir, file, type = format, span, louder] {
-        AudioLibrary lib;
-        if (!lib.load(copy, dir))
-            return MixFile{file};
+    if (!library.load(song, projectDir)) {
+        status(cs::partialProject);
+        return;
+    }
+    delivery = std::async(std::launch::async, [copy = song, lib = library,
+                                               file, type = format, span, louder] {
         if (type == Delivery::stems)
             return exportStems(copy, lib, file, cs::trackKinds[0]);
         return exportMix(copy, lib, file, type, span.from, span.to, louder);
