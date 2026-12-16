@@ -2382,8 +2382,14 @@ TEST_CASE("Ideas wait for a transient, include pre-roll and stop after silence",
     device.process(block, 480);
     block[0][47] = 0;
     device.process(block, 480);
-    tick();
-    studio.resized();
+    REQUIRE(device.active->ideaInput->lastSignal() == 201 * 480 + 48);
+    // JUCE's timer thread schedules the callback independently of the fake sample clock.
+    // Wait for the UI transition without advancing the audio clock or repeating the pluck.
+    for (int i = 0; i < 80 && !find<Button>(studio, cs::keepRecording); ++i) {
+        tick();
+        studio.resized();
+    }
+    INFO(studio.statusText().toStdString());
     REQUIRE(find<Button>(studio, cs::keepRecording));
     for (int i = 0; i < 300; ++i)
         device.process(block, 480);
