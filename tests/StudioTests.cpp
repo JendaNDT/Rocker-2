@@ -2556,7 +2556,7 @@ TEST_CASE("Four instruments keep their lanes when dragging and copying audio", "
     };
     drag(lane("Kytara", 1), lane("Basa", 5), 0);
     CHECK(clipCount("g") == 2);
-    drag(lane("Kytara", 1), lane(u8"Zpěv", 1), ModifierKeys::ctrlModifier);
+    drag(lane("Kytara", 1), lane(u8"Zpěv", 1), ModifierKeys::commandModifier);
     CHECK(clipCount("g") == 2);
     CHECK(clipCount("v") == 3);
     drag(lane(u8"Zpěv", 1), lane("Kytara", 13), 0);
@@ -2570,7 +2570,7 @@ TEST_CASE("Four instruments keep their lanes when dragging and copying audio", "
         point.y -= style::inspectorRow / 2 + style::grid + 3 * style::workspaceRuler / 4;
         return point;
     };
-    drag(section(1), section(13), ModifierKeys::ctrlModifier);
+    drag(section(1), section(13), ModifierKeys::commandModifier);
     auto copied = Song::load(dir, damaged);
     REQUIRE(copied);
     REQUIRE(copied->order.size() == 4);
