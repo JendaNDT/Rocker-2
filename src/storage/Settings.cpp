@@ -118,6 +118,14 @@ Settings Settings::load(const juce::File& file) {
             }
     return result;
 }
+bool Settings::saveLibraryFolder(const juce::File& settingsFile, const juce::File& folder) {
+    const auto previous = libraryPath;
+    libraryPath = folder.getFullPathName();
+    if (save(settingsFile))
+        return true;
+    libraryPath = previous;
+    return false;
+}
 bool Settings::save(const juce::File& file) const {
     auto* object = new juce::DynamicObject;
     juce::var data(object);

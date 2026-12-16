@@ -1,5 +1,6 @@
 #pragma once
 #include "storage/Settings.h"
+#include "storage/ProjectFiles.h"
 #include "Tokens.h"
 #include "Icons.h"
 #include "song/Edit.h"
@@ -325,6 +326,7 @@ class Studio final : public juce::Component,
     struct FileResult {
         juce::File song;
         bool ok = false;
+        PackageIssue issue;
     };
     std::future<FileResult> fileTask;
     bool confirmClean = false;

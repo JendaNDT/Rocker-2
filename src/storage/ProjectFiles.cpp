@@ -52,19 +52,63 @@ struct Scratch {
             dir.deleteRecursively();
     }
 };
-bool validated(const File& dir) {
-    bool damaged = false;
-    const auto song = Song::parse(JSON::parse(dir.getChildFile("skladba.json")), damaged);
-    if (!song || damaged)
+bool desktopMetadata(const String& name) {
+    return name.equalsIgnoreCase(".DS_Store") || name.equalsIgnoreCase("desktop.ini") ||
+           name.equalsIgnoreCase("Thumbs.db");
+}
+bool validated(const File& dir, const StringArray& entries, PackageIssue* issue) {
+    // Validate the actual package inventory, including media used only by an older version.
+    std::set<String> media;
+    for (const auto& name : entries)
+        if (name.startsWith("Zvuk/"))
+            media.insert(name.toLowerCase());
+    if (!entries.contains("skladba.json"))
         return false;
-    for (auto& a : song->assets)
-        if (!dir.getChildFile(a.path).existsAsFile())
+    for (const auto& name : entries) {
+        if (name != "skladba.json" && !name.startsWith("Verze/"))
+            continue;
+        bool damaged = false;
+        auto song = Song::parse(JSON::parse(dir.getChildFile(name)), damaged);
+        if (!song || damaged) {
+            if (issue)
+                issue->document = name;
             return false;
+        }
+        for (const auto& asset : song->assets) {
+            if (media.contains(asset.path.toLowerCase()) && dir.getChildFile(asset.path).existsAsFile())
+                continue;
+            if (issue)
+                *issue = {name, asset.path};
+            return false;
+        }
+    }
     return true;
 }
 } // namespace
-bool packSong(const File& project, const File& target) {
-    if (!validated(project) || target.isDirectory())
+bool packSong(const File& project, const File& target, PackageIssue* issue) {
+    if (issue)
+        *issue = {};
+    if (target.isDirectory())
+        return false;
+    StringArray entries{"skladba.json"};
+    if (project.getChildFile("zobrazeni.json").existsAsFile())
+        entries.add("zobrazeni.json");
+    for (auto folder : {"Zvuk", "Verze", "Nahledy"}) {
+        auto dir = project.getChildFile(folder);
+        if (dir.isSymbolicLink())
+            return false;
+        for (const auto& file : dir.findChildFiles(File::findFiles, false))
+            if (!desktopMetadata(file.getFileName()))
+                entries.add(file.getRelativePathFrom(project).replaceCharacter('\\', '/'));
+    }
+    std::set<String> seen;
+    for (const auto& name : entries) {
+        auto file = project.getChildFile(name);
+        if (!validName(name) || file.isSymbolicLink() || file == target ||
+            !seen.insert(name.toLowerCase()).second)
+            return false;
+    }
+    if (!validated(project, entries, issue))
         return false;
     TemporaryFile temp(target);
     auto output = temp.getFile().createOutputStream();
@@ -78,30 +122,16 @@ bool packSong(const File& project, const File& target) {
     auto* hashes = new DynamicObject;
     var manifest(hashes);
 
-    auto add = [&](const File& file) {
-        auto name = file.getRelativePathFrom(project).replaceCharacter('\\', '/');
-        if (!validName(name) || file.isSymbolicLink() || file == target || hashes->hasProperty(name))
-            return false;
+    for (const auto& name : entries) {
+        auto file = project.getChildFile(name);
         FileInputStream stream(file);
         if (!stream.openedOk())
             return false;
         hashes->setProperty(name, SHA256(file).toHexString());
-        return mz_zip_writer_add_read_buf_callback(
-                   &archive.zip, name.toRawUTF8(), readZip, static_cast<InputStream*>(&stream),
-                   mz_uint64(file.getSize()), nullptr, nullptr, 0, 0, nullptr, 0, nullptr, 0) != 0;
-    };
-    if (!add(project.getChildFile("skladba.json")))
-        return false;
-    auto view = project.getChildFile("zobrazeni.json");
-    if (view.existsAsFile() && !add(view))
-        return false;
-    for (auto folder : {"Zvuk", "Verze", "Nahledy"}) {
-        auto dir = project.getChildFile(folder);
-        if (dir.isSymbolicLink())
+        if (!mz_zip_writer_add_read_buf_callback(
+                &archive.zip, name.toRawUTF8(), readZip, static_cast<InputStream*>(&stream),
+                mz_uint64(file.getSize()), nullptr, nullptr, 0, 0, nullptr, 0, nullptr, 0))
             return false;
-        for (auto file : dir.findChildFiles(File::findFiles, false))
-            if (!add(file))
-                return false;
     }
     auto json = JSON::toString(manifest);
     if (!mz_zip_writer_add_mem(&archive.zip, "soucty.json", json.toRawUTF8(), json.getNumBytesAsUTF8(),
@@ -114,7 +144,9 @@ bool packSong(const File& project, const File& target) {
     output.reset();
     return commitTemporary(temp);
 }
-std::optional<File> unpackSong(const File& package, const File& library) {
+std::optional<File> unpackSong(const File& package, const File& library, PackageIssue* issue) {
+    if (issue)
+        *issue = {};
     FileInputStream source(package);
     if (!source.openedOk() || library.createDirectory().failed())
         return {};
@@ -176,7 +208,7 @@ std::optional<File> unpackSong(const File& package, const File& library) {
         if (hashes->getProperty(name).toString() != SHA256(temp.dir.getChildFile(name)).toHexString())
             return {};
     }
-    if (!validated(temp.dir) || !sums.deleteFile())
+    if (!validated(temp.dir, entries, issue) || !sums.deleteFile())
         return {};
     auto title = JSON::parse(temp.dir.getChildFile("skladba.json")).getProperty("nazev", {}).toString();
     auto leaf = File::createLegalFileName(title).removeCharacters(".").trim();
@@ -225,21 +257,27 @@ Array<File> unusedAudio(const Song& song, const File& dir, const EditHistory& hi
     Array<File> result;
     if (!dir.getChildFile("Zachrana").findChildFiles(File::findFiles, false).isEmpty())
         return result;
-    auto keep = usedAudio(song);
-    history.visit([&](const Song& snapshot) { keep.merge(usedAudio(snapshot)); });
+    // A case-only rename must never make a live recording eligible for the trash.
+    std::set<String> keep;
+    auto protect = [&](const Song& snapshot) {
+        for (const auto& path : usedAudio(snapshot))
+            keep.insert(path.toLowerCase());
+    };
+    protect(song);
+    history.visit(protect);
     for (auto& file : dir.getChildFile("Verze").findChildFiles(File::findFiles, false, "*.json")) {
         bool damaged = false;
         auto snapshot = Song::parse(JSON::parse(file), damaged);
         if (!snapshot || damaged)
             return {};
-        keep.merge(usedAudio(*snapshot));
+        protect(*snapshot);
     }
     auto audio = dir.getChildFile("Zvuk");
     if (audio.isSymbolicLink())
         return {};
     for (auto& file : audio.findChildFiles(File::findFiles, false)) {
         auto name = "Zvuk/" + file.getFileName();
-        if (validName(name) && !file.isSymbolicLink() && !keep.contains(name))
+        if (validName(name) && !file.isSymbolicLink() && !keep.contains(name.toLowerCase()))
             result.add(file);
     }
     return result;
@@ -249,8 +287,12 @@ int trashAudio(Song& song, const File& dir, EditHistory& history,
     const auto candidates = unusedAudio(song, dir, history);
     if (candidates.isEmpty())
         return 0;
+    std::set<String> removed;
+    for (const auto& file : candidates)
+        removed.insert(("Zvuk/" + file.getFileName()).toLowerCase());
+    auto unused = [&](const Asset& a) { return removed.contains(a.path.toLowerCase()); };
     auto next = song;
-    std::erase_if(next.assets, [&](auto& a) { return candidates.contains(dir.getChildFile(a.path)); });
+    std::erase_if(next.assets, unused);
     // Prune unused catalog rows before moving media. Interrupted cleanup leaves recoverable files on
     // disk.
     for (auto& version : dir.getChildFile("Verze").findChildFiles(File::findFiles, false, "*.json")) {
@@ -262,7 +304,7 @@ int trashAudio(Song& song, const File& dir, EditHistory& history,
         auto timestamp = version.getLastModificationTime();
         for (int i = catalog.size(); i-- > 0;) {
             auto path = catalog[i].getProperty("soubor", {}).toString();
-            if (candidates.contains(dir.getChildFile(path)))
+            if (removed.contains(path.toLowerCase()))
                 catalog.getArray()->remove(i);
         }
         if (catalog.size() != originalSize) {
@@ -274,8 +316,7 @@ int trashAudio(Song& song, const File& dir, EditHistory& history,
     }
     if (!next.save(dir))
         return -1;
-    history.forgetUnusedAssets(
-        [&](const Asset& a) { return candidates.contains(dir.getChildFile(a.path)); });
+    history.forgetUnusedAssets(unused);
     song = std::move(next);
     int count = 0;
     for (auto& file : candidates)
