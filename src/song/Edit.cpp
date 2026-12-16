@@ -110,7 +110,8 @@ bool pasteAt(Song& s, const juce::String& track, Frame at, const Fragment& part)
         auto strip =
             std::find_if(s.tracks.begin(), s.tracks.end(), [&](auto& t) { return t.id == target; });
         if (strip == s.tracks.end() || asset == s.assets.end() ||
-            (strip->kind == "midi") != asset->path.endsWithIgnoreCase(".mid") || c.offset < 0 ||
+            strip->isMidi() != asset->path.endsWithIgnoreCase(".mid") ||
+            (strip->kind == "keys") != asset->keyboard || c.offset < 0 ||
             c.length <= 0 || c.offset > asset->length - c.length || c.position < 0 ||
             c.position > part.length - c.length)
             return false;

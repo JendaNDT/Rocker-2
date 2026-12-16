@@ -21,10 +21,16 @@ class Native final : public DeviceSystem,
     std::vector<Entry> types;
     std::unique_ptr<juce::AudioIODevice> device;
     Audio* audio = nullptr;
-    std::unique_ptr<juce::MidiInput> midi;
+    std::unique_ptr<juce::MidiInput> midi, keyboard;
+    std::atomic<bool> sharedMidi{true};
     juce::MidiDeviceListConnection midiUpdates;
-    void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& msg) override {
-        if (audio && msg.isNoteOn())
+    void handleIncomingMidiMessage(juce::MidiInput* input, const juce::MidiMessage& msg) override {
+        if (!audio)
+            return;
+        const bool shared = input == midi.get();
+        if (!shared || sharedMidi.load())
+            audio->keys.native(msg);
+        if (shared && msg.isNoteOn())
             audio->drums.native(msg.getTimeStamp(), msg.getNoteNumber(), msg.getVelocity());
     }
     std::atomic<bool> closing{false}, streamFault{false};
@@ -53,7 +59,21 @@ class Native final : public DeviceSystem,
     juce::Array<juce::MidiDeviceInfo> midiDevices() override {
         return juce::MidiInput::getAvailableDevices();
     }
+    bool openKeyboard(const juce::String& id, Audio& target) override {
+        if (keyboard) {
+            keyboard->stop();
+            keyboard.reset();
+        }
+        sharedMidi = id.isEmpty();
+        if (id.isEmpty() || audio != &target)
+            return false;
+        keyboard = juce::MidiInput::openDevice(id, this);
+        if (keyboard)
+            keyboard->start();
+        return keyboard != nullptr;
+    }
     bool openMidi(const juce::String& id, Audio& target) override {
+        openKeyboard({}, target);
         if (midi) {
             midi->stop();
             midi.reset();
@@ -101,6 +121,10 @@ class Native final : public DeviceSystem,
         return result;
     }
     void close() override {
+        if (keyboard) {
+            keyboard->stop();
+            keyboard.reset();
+        }
         closing = true;
         if (midi) {
             midi->stop();

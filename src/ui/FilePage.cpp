@@ -133,9 +133,9 @@ void Studio::remapPage(Rect area) {
         auto& track = song.tracks[remapIndex];
         auto& routes = remapped[(size_t)remapIndex];
         text(cs::oldInput + " · " +
-                 (track.kind == "midi" ? cs::midiModule : track.inputs.joinIntoString(" + ")),
+                 (track.isMidi() ? midiPort(track) : track.inputs.joinIntoString(" + ")),
              line());
-        if (track.kind != "midi") {
+        if (!track.isMidi()) {
             StringArray options{cs::noneAssigned};
             options.addArray(link.caps.inputs);
             for (int c = 0; c < std::max(1, routes.size()); ++c) {

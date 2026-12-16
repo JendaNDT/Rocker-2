@@ -6,14 +6,23 @@ using namespace juce;
 namespace s = style;
 void Studio::refreshMidi() {
     auto previous = activeMidi;
+    auto previousKeys = keyboardMidi;
+    link.audio.keys.silence();
     midiPorts = devices.midiDevices();
     auto found = std::find_if(midiPorts.begin(), midiPorts.end(),
                               [this](auto& p) { return p.identifier == settings.midiDevice; });
     String id = found != midiPorts.end() ? found->identifier
                                          : (midiPorts.isEmpty() ? String{} : midiPorts[0].identifier);
     activeMidi = devices.openMidi(id, link.audio) ? id : String{};
-    if (previous.isNotEmpty() && previous != activeMidi && performance && performance->recording)
+    keyboardMidi = settings.keyboardDevice.isEmpty() ? activeMidi : settings.keyboardDevice;
+    if (keyboardMidi != activeMidi && !devices.openKeyboard(keyboardMidi, link.audio))
+        keyboardMidi.clear();
+    if (((previous.isNotEmpty() && previous != activeMidi) ||
+         (previousKeys.isNotEmpty() && previousKeys != keyboardMidi)) &&
+        performance && performance->recording)
         stopProject();
+    if (page == Page::project)
+        configureSongMonitor();
     if (activeMidi.isEmpty()) {
         link.audio.drums.monitor = false;
         learningPad = -1;
@@ -41,6 +50,11 @@ std::vector<Track> Studio::drumTracks() const {
     return {midi};
 }
 void Studio::pollMidi() {
+    if (dynamicLines.contains(Readout::keyPitch)) {
+        const int pitch = link.audio.keys.lastNote.load();
+        setReadout(Readout::keyPitch, pitch < 0 ? String{} :
+                   MidiMessage::getMidiNoteName(pitch, true, true, 4));
+    }
     if (page != Page::midi || learningPad < 0 || activeMidi.isEmpty())
         return;
     int note = link.audio.drums.lastNote.exchange(-1);

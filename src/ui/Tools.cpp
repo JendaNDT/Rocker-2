@@ -347,9 +347,10 @@ void Studio::toolsPage(Rect area) {
         auto port = link.audio.ideaPort.load();
         if (project && selectedTrack().isNotEmpty())
             port = link.caps.inputs.indexOf(song.tracks[view.selected].inputs[0]);
-        bool midi = project && selectedTrack().isNotEmpty() && song.tracks[view.selected].kind == "midi";
+        bool midi = project && selectedTrack().isNotEmpty() && song.tracks[view.selected].isMidi();
         if (midi)
-            hint(a, activeMidi.isEmpty() ? String(u8"MIDI vstup chybí") : String(u8"MIDI • ") + activeMidi);
+            hint(a, midiPort(song.tracks[view.selected]).isEmpty() ? String(u8"MIDI vstup chybí")
+                 : String(u8"MIDI • ") + midiPort(song.tracks[view.selected]));
         else {
             hint(a, port < 0 || !link.online ? String(u8"Chybí přiřazený vstup")
                                              : String(u8"Vstup • ") + link.caps.inputs[port]);
@@ -369,7 +370,7 @@ void Studio::toolsPage(Rect area) {
             for (const auto& track : song.tracks)
                 if (track.armed) {
                     ++armed;
-                    if (track.kind == "midi" ? activeMidi.isEmpty()
+                    if (track.isMidi() ? midiPort(track).isEmpty()
                                              : track.inputs.isEmpty() || missingPorts(track).isNotEmpty())
                         missing.add(track.name);
                 }
@@ -534,7 +535,9 @@ void Studio::toolsPage(Rect area) {
                 labels.add("Takt " + String(1 + song.grid.beatAt(clip.position) / song.grid.beats));
             }
         if (clips.empty()) {
-            hint(b, String(u8"Vyber MIDI stopu s klipem nebo vytvoř doprovod."));
+            hint(b, !selectedTrack().isEmpty() && song.tracks[view.selected].kind == "keys"
+                        ? String(u8"Pro klávesy otevři Hraj → Piano Roll.")
+                        : String(u8"Vyber MIDI stopu s klipem nebo vytvoř doprovod."));
             return;
         }
         tools.midiClip = std::clamp(tools.midiClip, 0, int(clips.size()) - 1);

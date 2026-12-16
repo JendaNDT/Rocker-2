@@ -37,6 +37,7 @@ void Audio::prepare(int inputs, int sampleRate) {
     rate = sampleRate;
     live.prepare(rate);
     drums.prepare(rate);
+    keys.prepare(rate);
     ideaInput = inputs > 0 ? std::make_shared<IdeaInput>(rate, insuranceEnabled) : nullptr;
     rolling.store(ideaInput.get());
     position = -1;
@@ -125,8 +126,9 @@ void Audio::process(const float* const* inputs, int inputCount, float* const* ou
             position = -1;
     }
     live.render(inputs, inputCount, outputs, outputCount, frames);
-    timeline.process(inputs, inputCount, outputs, outputCount, frames, hits, drums.position,
-                     drums.overflow.exchange(false));
+    auto events = keys.process(outputs, outputCount, frames, drums.position, hits);
+    timeline.process(inputs, inputCount, outputs, outputCount, frames, events, drums.position,
+                     drums.overflow.exchange(false) | keys.overflow.exchange(false));
     readingPreview.store(true);
     if (auto* p = preview.load())
         p->play(outputs, outputCount, frames);

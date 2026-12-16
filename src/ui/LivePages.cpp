@@ -415,6 +415,11 @@ void Studio::mixSlider(const String& title, Rect bounds, float initial, bool pan
         slider->reserveReadout({-96., -95.9, 6.});
     slider->onValueChange = [this, slider, set] {
         set(float(slider->getValue()));
+        if (isPositiveAndBelow(view.selected, int(song.tracks.size()))) {
+            const auto& t = song.tracks[view.selected];
+            if (t.kind == "keys")
+                link.audio.keys.setMix(t.gainDb, t.pan);
+        }
         if (performance)
             performance->playback.updateMix(song);
         pendingSoundSave = Time::getMillisecondCounterHiRes() + 400;

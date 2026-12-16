@@ -287,7 +287,7 @@ void Studio::paintTransport(Graphics& g) {
     for (const auto& track : song.tracks)
         if (recordingNow ? performance->captures(track.id) : track.armed) {
             destinations.add(track.name);
-            inputMissing |= !recordingNow && (track.kind == "midi" ? activeMidi.isEmpty()
+            inputMissing |= !recordingNow && (track.isMidi() ? midiPort(track).isEmpty()
                                                 : track.inputs.isEmpty() || missingPorts(track).isNotEmpty());
         }
     if (!destinations.isEmpty()) {
@@ -332,6 +332,8 @@ void Studio::selectProjectTrack(int i) {
 
 Icon Studio::trackIcon(int i) const {
     const auto& t = song.tracks[i];
+    if (t.kind == "keys")
+        return Icon::keyboard;
     if (t.kind == "midi" || t.kind == "bici")
         return Icon::drum;
     if (t.kind == "podklad")
@@ -347,6 +349,7 @@ Icon Studio::trackIcon(int i) const {
 
 s::Ink Studio::trackInk(int i) const {
     switch (trackIcon(i)) {
+        case Icon::keyboard: return s::guitar2;
         case Icon::drum: return s::drums;
         case Icon::bass: return s::bass;
         case Icon::microphone: return s::voice;
@@ -401,7 +404,8 @@ void Studio::projectTrack(int i, Rect bounds) {
     auto head = bounds.reduced(s::gap, s::grid);
     auto nameArea = head.removeFromTop(s::inspectorRow).withTrimmedLeft(s::icon + s::grid)
                         .withTrimmedRight(s::inset);
-    const auto caption = t.kind == "midi" ? cs::midiModule : t.inputs.joinIntoString(" + ");
+    const auto caption = t.kind == "keys" ? String(u8"Klávesy • MIDI") :
+                         t.kind == "midi" ? cs::midiModule : t.inputs.joinIntoString(" + ");
     auto* track = button(limit(skin.font(s::body, false, true), t.name,
                                nameArea.getWidth() - 2 * s::grid), nameArea,
                          [this, i] { selectProjectTrack(i); }, trackTitle);
@@ -445,6 +449,8 @@ void Studio::projectTrack(int i, Rect bounds) {
                                    flag = !flag;
                                    if (performance)
                                        performance->playback.updateMix(song);
+                                   if (track.kind == "keys" && i == view.selected)
+                                       configureSongMonitor();
                                    saveSong();
                                    triggerAsyncUpdate();
                                }, enabled ? style : plain, {}, Icon::none, label);
@@ -483,6 +489,10 @@ void Studio::playInspector(Rect area) {
         return;
     }
     auto& t = song.tracks[view.selected];
+    if (t.kind == "keys") {
+        keyboardInspector(area);
+        return;
+    }
     const auto lost = missingPorts(t);
     const auto input = lost.isNotEmpty() ? lost : t.kind == "midi" ? cs::midiModule : t.inputs.joinIntoString(" + ");
     auto title = row();

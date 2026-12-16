@@ -49,9 +49,55 @@ bool CaptureQueue::drain(AudioFormatWriter& writer, int rate) {
 }
 bool AudioLibrary::load(const Song& s, const File& dir) {
     bool ok = true;
+    std::map<String, std::set<String>> keyboardClips;
+    auto collect = [&](const std::vector<Clip>& clips) {
+        for (const auto& clip : clips)
+            keyboardClips[clip.asset].insert(clip.track);
+    };
+    collect(s.clips);
+    for (const auto& group : s.groups)
+        for (const auto& attempt : group.attempts)
+            collect(attempt.clips);
+    std::set<String> activeKeys;
     for (auto& a : s.assets) {
         auto source = dir.getChildFile(a.path);
         if (source.hasFileExtension("mid")) {
+            if (a.keyboard) {
+                for (const auto& t : s.tracks) {
+                    if (t.kind != "keys" || !keyboardClips[a.id].contains(t.id))
+                        continue;
+                    const auto key = keyboardWaveKey(a.id, t.keys);
+                    activeKeys.insert(key);
+                    if (data.contains(key)) {
+                        data[a.id] = data.at(key);
+                        continue;
+                    }
+                    auto wave = std::make_shared<MappedWave>();
+                    wave->preview = std::make_unique<TemporaryFile>(".wav");
+                    if (!renderKeys(source, wave->preview->getFile(), t.keys, s.grid.rate, a.length,
+                                    &wave->notes)) {
+                        ok = false;
+                        continue;
+                    }
+                    wave->reader.reset(WavAudioFormat().createMemoryMappedReader(wave->preview->getFile()));
+                    if (!wave->reader || !wave->reader->mapEntireFile()) {
+                        ok = false;
+                        continue;
+                    }
+                    for (Frame pos = 0; pos < a.length; pos += MappedWave::bin) {
+                        Range<float> peaks[2];
+                        wave->reader->readMaxLevels(pos, std::min<Frame>(MappedWave::bin, a.length - pos),
+                                                    peaks, 2);
+                        float peak = 0;
+                        for (auto range : peaks)
+                            peak = std::max({peak, std::abs(range.getStart()), std::abs(range.getEnd())});
+                        wave->peaks.push_back(peak);
+                    }
+                    data[key] = wave;
+                    data[a.id] = wave;
+                }
+                continue;
+            }
             std::set<int> kits;
             for (auto& t : s.tracks)
                 if (t.kind == "midi")
@@ -105,6 +151,9 @@ bool AudioLibrary::load(const Song& s, const File& dir) {
         }
         data[a.id] = wave;
     }
+    std::erase_if(data, [&](const auto& entry) {
+        return entry.first.contains("#keys/") && !activeKeys.contains(entry.first);
+    });
     return ok;
 }
 void Playback::updateMix(const Song& s) {
@@ -501,7 +550,7 @@ bool Performance::arm(const Song& s, const File& dir, const StringArray& ports, 
     for (auto& track : s.tracks)
         if (track.armed)
             bytesPerSecond +=
-                track.kind == "midi" ? 8192 : Frame(grid.rate) * 4 * std::max(1, track.inputs.size());
+                track.isMidi() ? 8192 : Frame(grid.rate) * 4 * std::max(1, track.inputs.size());
     checkSpace();
     if (diskStop)
         return false;
@@ -512,9 +561,11 @@ bool Performance::arm(const Song& s, const File& dir, const StringArray& ports, 
         if (t.armed) {
             Take take;
             take.track = t.id;
-            if (t.kind == "midi") {
+            if (t.isMidi()) {
                 take.asset.id = Uuid().toString();
                 take.midi = std::make_unique<MidiCapture>();
+                take.midi->keyboard = t.kind == "keys";
+                take.midi->channel = t.midiChannel;
                 auto rescue = dir.getChildFile("Zachrana");
                 if (rescue.createDirectory().failed())
                     return false;
@@ -525,7 +576,8 @@ bool Performance::arm(const Song& s, const File& dir, const StringArray& ports, 
                 if (isPunch())
                     playback.setPunch(size_t(&t - s.tracks.data()), punchFrom, punchTo, -1, -1);
                 entries.add(object(
-                    {{"id", take.asset.id}, {"stopa", t.id}, {"midi", true}, {"posunMidi", midiDelay}}));
+                    {{"id", take.asset.id}, {"stopa", t.id}, {"midi", true}, {"klavesy", take.midi->keyboard},
+                     {"posunMidi", midiDelay}}));
                 takes.push_back(std::move(take));
                 continue;
             }
@@ -653,7 +705,8 @@ void Performance::finishDisk() {
 bool MidiCapture::drain(int rate, bool final) {
     Hit h;
     while (queue.peek(h)) {
-        auto line = String(h.frame) + " " + String(h.note) + " " + String(h.velocity) + "\n";
+        auto line = String(h.frame) + " " + String(h.note) + " " + String(h.velocity) +
+                    (keyboard ? " " + String(h.status) : String{}) + "\n";
         if (!stream->write(line.toRawUTF8(), line.getNumBytesAsUTF8()))
             return false;
         queue.pop();
@@ -699,6 +752,9 @@ void Performance::hits(std::span<const Hit> events, Frame position, bool overflo
     for (auto& t : takes)
         if (t.midi) {
             for (auto h : events) {
+                if (t.midi->keyboard != (h.status != 0) ||
+                    (t.midi->channel && (h.status & 15) + 1 != t.midi->channel))
+                    continue;
                 h.frame += clock - position - start;
                 if (h.frame >= 0 && h.frame < until - start && !t.midi->queue.push(h))
                     overflow = true;
@@ -910,7 +966,8 @@ bool recoverTake(Song& song, const File& dir, const File& journal) {
         }
         auto path = "Zvuk/" + id + ".wav";
         Frame length = 0, offset = delay, position = at;
-        int channels = 1;
+        const bool keyboard = bool(e.getProperty("klavesy", false));
+        int channels = keyboard ? 2 : 1;
         if (bool(e.getProperty("midi", false))) {
             const int correction =
                 std::clamp((int)e.getProperty("posunMidi", 0), -song.grid.rate, song.grid.rate * 2);
@@ -927,16 +984,21 @@ bool recoverTake(Song& song, const File& dir, const File& journal) {
                     length = std::max(length, words[1].getLargeIntValue());
                     continue;
                 }
-                if (words.size() != 3)
+                if (words.size() != (keyboard ? 4 : 3))
                     continue;
                 Hit h{words[0].getLargeIntValue(), words[1].getIntValue(), words[2].getIntValue()};
-                if (h.frame < 0 || h.note < 0 || h.note > 127 || h.velocity < 1 || h.velocity > 127)
+                if (keyboard)
+                    h.status = words[3].getIntValue();
+                if (h.frame < 0 || h.frame >= Frame(song.grid.rate) * 86400 ||
+                    (keyboard ? !validKeyEvent(h) :
+                     h.note < 0 || h.note > 127 || h.velocity < 1 || h.velocity > 127))
                     continue;
                 hits.push_back(h);
                 length = std::max(length, h.frame + 1);
             }
             path = "Zvuk/" + id + ".mid";
-            if (!saveMidi(dir.getChildFile(path), song.grid.rate, length, hits))
+            if (keyboard ? !saveKeys(dir.getChildFile(path), song.grid.rate, length, hits)
+                         : !saveMidi(dir.getChildFile(path), song.grid.rate, length, hits))
                 return false;
             journals.add(log);
         } else {
@@ -961,7 +1023,7 @@ bool recoverTake(Song& song, const File& dir, const File& journal) {
                                                   editorialLength - elapsed - missed});
                 if (available > 0) {
                     if (!addedAsset) {
-                        next.assets.push_back({id, path, length, channels});
+                        next.assets.push_back({id, path, length, channels, keyboard});
                         addedAsset = true;
                     }
                     if (!next.addAttempt({Uuid().toString(), track, id, loopFrom + missed, source, available},
@@ -977,7 +1039,7 @@ bool recoverTake(Song& song, const File& dir, const File& journal) {
         }
         if (length <= offset)
             continue;
-        next.assets.push_back({id, path, length, channels});
+        next.assets.push_back({id, path, length, channels, keyboard});
         Clip pass{id, track, id, position, offset, length - offset};
         Frame from = record.getProperty("opravaOd", 0), to = record.getProperty("opravaDo", 0);
         auto family = record.getProperty("serie", {}).toString();

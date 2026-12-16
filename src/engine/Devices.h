@@ -33,6 +33,8 @@ class DeviceSystem {
     virtual bool open(DeviceChoice&, Capabilities&, Audio&) = 0;
     virtual juce::Array<juce::MidiDeviceInfo> midiDevices() { return {}; }
     virtual bool openMidi(const juce::String&, Audio&) { return false; }
+    // Separate input when a keyboard and drum module are connected at once.
+    virtual bool openKeyboard(const juce::String&, Audio&) { return false; }
     std::function<void()> midiChanged;
     virtual bool streamMatches(const DeviceChoice&, const Capabilities&) const { return false; }
     virtual int xruns() const { return -1; }
