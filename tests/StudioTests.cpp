@@ -1,6 +1,6 @@
 #include "storage/ProjectFiles.h"
 #include "FakeDevice.h"
-#include "ui/Studio.h"
+#include "ui/ScaledStudio.h"
 #include "ui/Strings.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -2404,4 +2404,175 @@ TEST_CASE("Ideas wait for a transient, include pre-roll and stop after silence",
     REQUIRE(reader);
     CHECK(reader->lengthInSamples >= 5 * device.rate);
     fits(studio);
+}
+
+TEST_CASE("Studio layout adapts to a notebook and remembers detail and capture focus", "[layout]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    test::FakeDevice fake;
+    auto folder = temp.dir.getChildFile("Song");
+    Song song;
+    song.title = "Riff";
+    song.tracks = {{"g", "Kytara", "kytara", {"In 1"}, true}};
+    REQUIRE(song.save(folder));
+    Settings settings;
+    settings.visited = true;
+    settings.lastSong = folder.getFullPathName();
+    REQUIRE(settings.save(temp.file));
+    ScaledStudio window(fake, temp.file, {});
+    window.setSize(960, 540);
+    auto& view = window.studio;
+    CHECK(view.getBoundsInParent() == window.getLocalBounds());
+    fits(view);
+    chooseItem(view, String(u8"Měřítko"), 5);
+    window.resized();
+    CHECK(view.getBoundsInParent().getWidth() == 1600);
+    CHECK(Settings::load(temp.file).interfaceScale == 5);
+    chooseItem(view, String(u8"Měřítko"), 0);
+    window.resized();
+    click(view, cs::resume);
+    REQUIRE_FALSE(find<Slider>(view, cs::drive));
+    auto* help = find<Button>(view, cs::monitorHelp);
+    REQUIRE(help);
+    fake.process({std::vector<float>(512, 1.f)}, 512);
+    REQUIRE(fake.active->read(0).clipped);
+    const auto meter = help->getBounds().getCentre().translated(0, -style::button).toFloat();
+    view.mouseDown(MouseEvent(Desktop::getInstance().getMainMouseSource(), meter, ModifierKeys(),
+                              0, 0, 0, 0, 0, &view, &view, Time::getCurrentTime(), meter,
+                              Time::getCurrentTime(), 1, false));
+    CHECK_FALSE(fake.active->read(0).clipped);
+    click(view, cs::preset + cs::divider + "Crunch");
+    REQUIRE(find<Slider>(view, cs::drive));
+    REQUIRE_FALSE(find<Slider>(view, cs::bass));
+    click(view, String(u8"Pokročilé"));
+    REQUIRE(find<Slider>(view, cs::bass));
+    CHECK(Settings::load(temp.file).advanced);
+    fits(view);
+    click(view, cs::recordSong);
+    REQUIRE_FALSE(find<Button>(view, cs::ampPage));
+    click(view, String(u8"Soustředění"));
+    REQUIRE(find<Button>(view, cs::ampPage));
+    CHECK_FALSE(Settings::load(temp.file).focusRecording);
+    fake.process({std::vector<float>(512, .1f)}, 512);
+    click(view, cs::stopSong);
+    REQUIRE(find<Button>(view, cs::playMode));
+    fits(view);
+}
+
+TEST_CASE("Four instruments keep their lanes when dragging and copying audio", "[layout]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    test::FakeDevice fake;
+    const auto dir = temp.dir.getChildFile("Song");
+    Song song;
+    song.title = u8"Poslední vlak";
+    song.grid.bpm = 112;
+    song.bars = 16;
+    song.tracks = {{"d", u8"Bicí", "bici", {"In 2"}}, {"b", "Basa", "jine", {"In 2"}},
+                   {"g", "Kytara", "kytara", {"In 1"}, true}, {"v", u8"Zpěv", "jine", {"In 2"}}};
+    song.tracks[2].amp.enabled = true;
+    const auto length = int(song.barFrame(8));
+    REQUIRE(dir.getChildFile("Zvuk").createDirectory().wasOk());
+    for (int i = 0; i < 4; ++i) {
+        const auto id = song.tracks[i].id;
+        const auto path = "Zvuk/" + id + ".wav";
+        auto writer = waveWriter(dir.getChildFile(path), song.grid.rate, 1);
+        REQUIRE(writer);
+        AudioBuffer<float> block(1, length);
+        const int beat = int(song.grid.beat(1));
+        for (int j = 0; j < length; ++j) {
+            const float phase = (j % beat) / float(beat);
+            const float envelope = i == 0 ? std::exp(-phase * 11.f)
+                                 : i == 3 ? std::pow(std::sin(j * .000051f), 4.f)
+                                          : .38f + .42f * std::exp(-phase * 7.f);
+            block.setSample(0, j, envelope * (.52f + .28f * std::sin(j * .00044f)) *
+                                       std::sin(j * (.035f + .014f * i)));
+        }
+        REQUIRE(writer->writeFromAudioSampleBuffer(block, 0, length));
+        song.assets.push_back({id, path, length, 1});
+        for (int bar : {0, 4, 12}) {
+            if ((bar == 0 && i == 3) || (bar == 12 && i == 2))
+                continue;
+            const int start = bar == 0 && i == 1 ? 2 : bar;
+            song.clips.push_back({id + String(bar), id, id, song.barFrame(start), 0,
+                                  song.barFrame(bar == 4 ? 12 : bar + 4) - song.barFrame(start)});
+        }
+    }
+    song.initOrder();
+    REQUIRE(song.splitSection(4));
+    REQUIRE(song.splitSection(12));
+    const StringArray names{String(u8"Úvod"), String("Sloka"), String(u8"Refrén")}, colours{"uvod", "sloka", "refren"};
+    for (int i = 0; i < 3; ++i) {
+        auto& section = song.sections.at(song.order[i].section);
+        section.name = names[i];
+        section.colour = colours[i];
+    }
+    REQUIRE(song.save(dir));
+    ViewState view;
+    view.selected = 2;
+    view.zoom = 16;
+    view.cursor = song.barFrame(8);
+    REQUIRE(view.save(dir));
+    Settings settings;
+    settings.visited = true;
+    settings.lastSong = dir.getFullPathName();
+    settings.appearance = Appearance::dark;
+    REQUIRE(settings.save(temp.file));
+    Studio studio(fake, temp.file);
+    click(studio, cs::resume);
+    fake.process({std::vector<float>(512, .17f)}, 512);
+    fits(studio);
+    snapshot(studio, "50-studio", 1280);
+    chooseItem(studio, cs::appearance, int(Appearance::light));
+    snapshot(studio, "51-studio", 1280);
+    click(studio, cs::editMode);
+    fits(studio);
+    const int left = style::railWidth + style::trackHead;
+    const auto lane = [&](const String& name, float bar) {
+        auto* button = find<Button>(studio, name);
+        REQUIRE(button);
+        return Point<float>(left + bar * (studio.getWidth() - style::inspectorWidth - left) / 16.f,
+                            float(button->getBounds().getCentreY()));
+    };
+    auto drag = [&](Point<float> start, Point<float> end, int mods) {
+        auto event = [&](Point<float> here, bool moved) {
+            return MouseEvent(Desktop::getInstance().getMainMouseSource(), here, ModifierKeys(mods),
+                              0, 0, 0, 0, 0, &studio, &studio, Time::getCurrentTime(), start,
+                              Time::getCurrentTime(), 1, moved);
+        };
+        studio.mouseDown(event(start, false));
+        studio.mouseDrag(event(end, true));
+        studio.mouseUp(event(end, true));
+        studio.resized();
+        REQUIRE(studio.keyPressed(KeyPress('S', ModifierKeys(ModifierKeys::ctrlModifier), 0)));
+        studio.resized();
+    };
+    bool damaged = false;
+    auto clipCount = [&](String track) {
+        auto loaded = Song::load(dir, damaged);
+        REQUIRE(loaded);
+        return std::count_if(loaded->clips.begin(), loaded->clips.end(),
+                             [&](const Clip& c) { return c.track == track; });
+    };
+    drag(lane("Kytara", 1), lane("Basa", 5), 0);
+    CHECK(clipCount("g") == 2);
+    drag(lane("Kytara", 1), lane(u8"Zpěv", 1), ModifierKeys::ctrlModifier);
+    CHECK(clipCount("g") == 2);
+    CHECK(clipCount("v") == 3);
+    drag(lane(u8"Zpěv", 1), lane("Kytara", 13), 0);
+    CHECK(clipCount("g") == 3);
+    CHECK(clipCount("v") == 2);
+    click(studio, cs::undo);
+    CHECK(clipCount("g") == 2);
+    CHECK(clipCount("v") == 3);
+    const auto section = [&](float bar) {
+        auto point = lane(u8"Bicí", bar);
+        point.y -= style::inspectorRow / 2 + style::grid + 3 * style::workspaceRuler / 4;
+        return point;
+    };
+    drag(section(1), section(13), ModifierKeys::ctrlModifier);
+    auto copied = Song::load(dir, damaged);
+    REQUIRE(copied);
+    REQUIRE(copied->order.size() == 4);
+    CHECK(copied->order[2].section == copied->order[0].section);
 }

@@ -324,6 +324,7 @@ void Studio::ideaPage(Rect area) {
         ideaTrace = area.removeFromTop(s::soundDeck);
         return;
     }
+    head = head.withSizeKeepingCentre(head.getWidth(), s::button);
     button(waiting ? String(u8"Zrušit čekání") : String(u8"Čekat na hraní"), cell(head, s::nameWidth), [this] {
         if (waiting) {
             waiting.reset();
@@ -340,21 +341,6 @@ void Studio::ideaPage(Rect area) {
         autoSilence = !autoSilence;
         triggerAsyncUpdate();
     }, autoSilence ? selected : plain);
-    button("Zjistit BPM", cell(head, s::clipWidth), [this] {
-        if (const auto* selectedIdea = pickedIdea()) {
-            auto updated = *selectedIdea;
-            auto reader = waveReader(ideas->wave(updated.id));
-            auto result = reader ? detectTempo(*reader) : std::nullopt;
-            if (!result) {
-                status(String(u8"Rytmus není dost pravidelný. Zkus vyťukat tempo."));
-                return;
-            }
-            updated.bpm = result->bpm;
-            updated.firstBeat = result->firstBeat;
-            status(ideas->update(updated) ? String(u8"Odhad tempa • ") + String(updated.bpm, 0) + " BPM"
-                                          : cs::ideaSaveError);
-        }
-    })->setEnabled(pickedIdea() && !waiting && !savingIdea.valid());
     auto actions = row(area);
     button(
         cs::record, cell(actions, s::nameWidth), [this] { startIdea(false); }, 1)
@@ -466,6 +452,21 @@ void Studio::ideaPage(Rect area) {
             x->star ? 1 : 0);
         button(cs::useIdea, cell(buttons, s::nameWidth), [this] { makeIdeaSong(); }, 1);
         button(cs::tapIdea, cell(buttons, s::clipWidth), [this] { playIdea(true); });
+        button("Zjistit BPM", cell(buttons, s::clipWidth), [this] {
+            if (const auto* selectedIdea = pickedIdea()) {
+                auto updated = *selectedIdea;
+                auto reader = waveReader(ideas->wave(updated.id));
+                auto result = reader ? detectTempo(*reader) : std::nullopt;
+                if (!result) {
+                    status(String(u8"Rytmus není dost pravidelný. Zkus vyťukat tempo."));
+                    return;
+                }
+                updated.bpm = result->bpm;
+                updated.firstBeat = result->firstBeat;
+                status(ideas->update(updated) ? String(u8"Odhad tempa • ") + String(updated.bpm, 0) + " BPM"
+                                              : cs::ideaSaveError);
+            }
+        })->setEnabled(pickedIdea() && !waiting && !savingIdea.valid());
         if (pendingIdeaRemoval != x->id) {
             button(cs::deleteIdea, cell(buttons, s::nameWidth), [this, id = x->id] {
                 pendingIdeaRemoval = id;

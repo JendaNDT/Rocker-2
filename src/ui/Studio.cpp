@@ -37,6 +37,8 @@ class Action final : public Button {
             return getLocalBounds().reduced(s::grid, 0).removeFromBottom(s::inset);
         if (isRound())
             return getLocalBounds();
+        if (mode == trackTitle || mode == soundLink)
+            return getLocalBounds().reduced(s::grid, 0);
         if (mode == armActive || mode == muteActive || mode == soloActive || getWidth() <= s::armWidth)
             return getLocalBounds().reduced(s::grid, 0);
         auto area = getLocalBounds().reduced(s::inset, 0);
@@ -49,6 +51,8 @@ class Action final : public Button {
     Font titleFont() const {
         if (isRail())
             return skin.font(s::railLabel, false, true);
+        if (mode == trackTitle || mode == soundLink)
+            return skin.font(mode == trackTitle ? s::body : s::caption, false, mode == trackTitle);
         if (mode == armActive || mode == muteActive || mode == soloActive || getWidth() <= s::armWidth)
             return skin.font(s::section, false, true);
         return skin.font(mode == recording || mode == newSong ? s::heading : s::body,
@@ -99,6 +103,43 @@ class Action final : public Button {
             if (hasKeyboardFocus(true)) {
                 g.setColour(skin.colour(s::selection));
                 g.drawRoundedRectangle(bounds, s::panelRadius, s::stroke);
+            }
+            if (!isEnabled())
+                g.endTransparencyLayer();
+            return;
+        }
+        if (mode == trackTitle || mode == soundLink) {
+            if (over || down || hasKeyboardFocus(true)) {
+                g.setColour(skin.colour(s::raised));
+                g.fillRoundedRectangle(bounds, s::radius);
+            }
+            g.setColour(skin.colour(hasKeyboardFocus(true) || over ? s::accent :
+                                   mode == trackTitle ? s::chalk : s::muted));
+            g.setFont(titleFont());
+            g.drawText(shownTitle(), titleArea(), Justification::centredLeft);
+            if (!isEnabled())
+                g.endTransparencyLayer();
+            return;
+        }
+        if (mode == transportPlay || mode == transportRecord) {
+            const bool red = mode == transportRecord;
+            const auto face = skin.colour(red ? s::record : s::chalk);
+            g.setColour(over || down ? face.interpolatedWith(skin.colour(s::background), .14f) : face);
+            g.fillRoundedRectangle(bounds, s::graphiteRadius);
+            const auto ink = skin.colour(s::background);
+            auto caption = titleArea();
+            auto glyph = caption.removeFromLeft(s::icon).withSizeKeepingCentre(s::icon, s::icon).toFloat();
+            if (icon == Icon::none) {
+                g.setColour(ink);
+                g.fillEllipse(glyph.reduced(s::stroke));
+            } else
+                paintIcon(g, icon, ink, glyph);
+            g.setColour(ink);
+            g.setFont(titleFont());
+            g.drawText(shownTitle(), caption, Justification::centred);
+            if (hasKeyboardFocus(true)) {
+                g.setColour(ink);
+                g.drawRoundedRectangle(bounds.reduced(s::grid), s::panelRadius, s::stroke);
             }
             if (!isEnabled())
                 g.endTransparencyLayer();
@@ -766,7 +807,7 @@ void Studio::rebuild() {
     textLines.clear();
     panels.clear();
     viewport.setVisible(false);
-    navigationBounds = workspaceHeading = inspectorBounds = transportBounds = {};
+    signalBounds = navigationBounds = workspaceHeading = inspectorBounds = transportBounds = {};
     if (getWidth() <= 0)
         return;
     auto workspace = getLocalBounds();
@@ -853,6 +894,7 @@ void Studio::makeHome(Rect area) {
     workspaceHeading = area.removeFromTop(s::workspaceHeader);
     auto heading = workspaceHeading.reduced(s::inset, 0);
     text(cs::navHome, heading.removeFromLeft(s::nameWidth), s::workspaceTitle, s::chalk, false, true);
+    scaleSelector(heading.removeFromLeft(s::nameWidth));
     deviceStatus(heading);
 
     area.reduce(s::inset, s::inset);

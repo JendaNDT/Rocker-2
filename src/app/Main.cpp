@@ -1,4 +1,4 @@
-#include "ui/Studio.h"
+#include "ui/ScaledStudio.h"
 #include "ui/Strings.h"
 
 namespace rocker {
@@ -9,15 +9,14 @@ class Window final : public juce::DocumentWindow {
                          allButtons) {
         setUsingNativeTitleBar(true);
         setResizable(true, false);
-        setResizeLimits(style::minWidth, style::minHeight, style::maxWindow, style::maxWindow);
-        setContentOwned(new Studio(devices, Settings::location(),
-                                   juce::File::getSpecialLocation(juce::File::userHomeDirectory)
-                                       .getChildFile("Rocker 2")
-                                       .getChildFile("Skladby")),
-                        true);
+        setResizeLimits(960, 540, style::maxWindow, style::maxWindow);
+        auto library = juce::File::getSpecialLocation(juce::File::userHomeDirectory)
+                           .getChildFile("Rocker 2").getChildFile("Skladby");
+        auto* content = new ScaledStudio(devices, Settings::location(), library);
+        setContentOwned(content, true);
         centreWithSize(getWidth(), getHeight());
         setVisible(true);
-        getContentComponent()->grabKeyboardFocus();
+        content->studio.grabKeyboardFocus();
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
 };

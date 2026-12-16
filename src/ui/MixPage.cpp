@@ -105,10 +105,11 @@ void Studio::mixPage(Rect area) {
         lanes.push_back(axis(lane));
         auto head = lane.removeFromLeft(laneWidth).reduced(s::grid);
         auto row = head.removeFromTop(s::button);
-        auto nameArea = row.removeFromLeft(s::mixNameWidth).reduced(s::grid, 0);
+        auto nameArea = row.removeFromLeft(s::mixNameWidth).reduced(s::grid, 0)
+                           .withTrimmedLeft(s::icon + s::grid);
         auto label = button(
-            limit(skin.font(s::body, false, true), t.name, nameArea.getWidth() - 2 * s::inset), nameArea,
-            [this, i] { selectProjectTrack(i); }, view.selected == i ? 1 : 0);
+            limit(skin.font(s::body, false, true), t.name, nameArea.getWidth() - 2 * s::grid), nameArea,
+            [this, i] { selectProjectTrack(i); }, trackTitle);
         label->setTooltip(t.name);
         label->setEnabled(!performance || !performance->recording);
         mixSlider(cs::gainLabel + " " + t.name, row.removeFromLeft(s::mixGainWidth), t.gainDb, false,
@@ -136,7 +137,8 @@ void Studio::mixPage(Rect area) {
             auto warning = details.removeFromLeft(s::mixGainWidth);
             text(limit(skin.font(s::caption), missing, warning.getWidth()), warning, s::caption, s::warning);
         } else if (t.kind == "kytara")
-            text(limit(skin.font(s::caption), t.amp.name, s::mixNameWidth - 2 * s::grid),
+            text(limit(skin.font(s::caption), t.amp.enabled ? t.amp.name : cs::bypass,
+                       s::mixNameWidth - 2 * s::grid),
                  details.removeFromLeft(s::mixNameWidth).reduced(s::grid, 0), s::caption, s::guitar);
         else
             details.removeFromLeft(s::mixNameWidth);
@@ -192,6 +194,18 @@ void Studio::mixPage(Rect area) {
     button(cs::sendMix, send, [this] { mixMode(true); }, primary, {}, Icon::exportMix);
 }
 void Studio::paintMix(Graphics& g) {
+    for (size_t i = 0; i < lanes.size(); ++i) {
+        const auto index = firstTrack + int(i);
+        auto glyph = lanes[i].translated(s::trackHead - s::mixTrackHead + 2 * s::grid, s::grid)
+                             .withSize(s::icon, s::button);
+        const auto ink = skin.colour(trackInk(index));
+        if (view.selected == index) {
+            g.setColour(ink.withAlpha(.12f));
+            g.fillRect(lanes[i].translated(s::trackHead - s::mixTrackHead, 0)
+                               .withWidth(s::mixTrackHead));
+        }
+        paintIcon(g, trackIcon(index), ink, glyph.toFloat());
+    }
     const auto m = performance ? performance->playback.meter() : lastMeter;
     auto draw = [&](Rect r, float level, const String& name) {
         if (r.isEmpty())
