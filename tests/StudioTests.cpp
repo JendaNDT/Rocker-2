@@ -1561,6 +1561,7 @@ TEST_CASE("A-17 A-33 loop recording keeps passes and Tab compares them from the 
     test::FakeDevice::Block input{std::vector<float>(512, .27f)};
     for (Frame at = 0; at < expected; at += 512)
         fake.process(input, int(std::min<Frame>(512, expected - at)));
+    REQUIRE(studio.keyPressed(KeyPress(KeyPress::F8Key)));
     studio.resized();
     fits(studio);
     for (int pixels : {1280, 1920})
@@ -1575,6 +1576,7 @@ TEST_CASE("A-17 A-33 loop recording keeps passes and Tab compares them from the 
     CHECK_FALSE(damaged);
     REQUIRE(saved->groups.size() == 1);
     REQUIRE(saved->groups[0].attempts.size() == 3);
+    CHECK(saved->mistakes.size() == 1);
     CHECK(saved->groups[0].active == 3);
     click(studio, cs::listenTake);
     auto replay = fake.process({}, 512);
@@ -1583,6 +1585,38 @@ TEST_CASE("A-17 A-33 loop recording keeps passes and Tab compares them from the 
     REQUIRE(studio.keyPressed(KeyPress(KeyPress::tabKey)));
     studio.resized();
     CHECK(find<Button>(studio, cs::stopSong));
+    click(studio, cs::stopSong);
+    click(studio, u8"Nástroje");
+    click(studio, "Pokusy");
+    fits(studio);
+    click(studio, u8"Vytvořit dvojitou kytaru");
+    auto doubled = Song::load(dir, damaged);
+    REQUIRE(doubled);
+    REQUIRE_FALSE(damaged);
+    REQUIRE(doubled->tracks.size() == 3);
+    CHECK(doubled->tracks[1].pan < 0);
+    CHECK(doubled->tracks[2].pan > 0);
+    CHECK(doubled->groups[0].attempts.size() == 3);
+    click(studio, "Zvuk");
+    click(studio, u8"Porovnat aparáty");
+    for (int i = 0; i < 80 && !find<Button>(studio, "B"); ++i) {
+        tick();
+        studio.resized();
+    }
+    fits(studio);
+    click(studio, "B");
+    fake.process({}, 512);
+    click(studio, "Zastavit poslech");
+    click(studio, u8"Přidat basu o oktávu níž");
+    for (int i = 0; i < 80 && !find<Button>(studio, u8"Porovnat aparáty"); ++i) {
+        tick();
+        studio.resized();
+    }
+    auto bass = Song::load(dir, damaged);
+    REQUIRE(bass);
+    CHECK_FALSE(damaged);
+    CHECK(bass->tracks.size() == 4);
+    CHECK(bass->assets.size() == saved->assets.size() + 1);
 }
 
 TEST_CASE("A-17 redesign keeps the transport stable and gives the mixer a collapsible inspector") {
@@ -2260,4 +2294,108 @@ TEST_CASE("Metronome reaches mono and stereo outputs at the device rate", "[metr
         writer.reset();
         REQUIRE(temporary.overwriteTargetFileWithTemporary());
     }
+}
+
+TEST_CASE("Tools create a band, edit MIDI, show bar notes and back up the result", "[creative]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    Settings settings;
+    settings.visited = true;
+    auto backups = temp.dir.getChildFile("copies");
+    REQUIRE(backups.createDirectory().wasOk());
+    settings.backupFolder = backups.getFullPathName();
+    REQUIRE(settings.save(temp.file));
+    test::FakeDevice device;
+    Studio studio(device, temp.file);
+    click(studio, cs::song);
+    chooseItem(studio, u8"Šablona", 1);
+    fits(studio);
+    click(studio, cs::createSong);
+    auto dir = File(Settings::load(temp.file).lastSong);
+    bool bad = false;
+    auto created = Song::load(dir, bad);
+    REQUIRE(created);
+    CHECK(created->tracks.size() == 5);
+    click(studio, u8"Nástroje");
+    fits(studio);
+    snapshot(studio, "37-priprava", 1280);
+    for (auto tab : {u8"Pokusy", u8"Zvuk", u8"Trénink a mix", u8"Text a značky", u8"Bicí a MIDI"}) {
+        click(studio, tab);
+        fits(studio);
+    }
+    click(studio, u8"Vytvořit MIDI stopu");
+    fits(studio);
+    snapshot(studio, "38-bici", 1280);
+    auto drums = Song::load(dir, bad);
+    REQUIRE(drums);
+    REQUIRE(drums->assets.size() == 1);
+    auto events = readMidi(dir.getChildFile(drums->assets[0].path), drums->grid.rate);
+    REQUIRE(events);
+    click(studio, u8"Smazat úder");
+    auto edited = Song::load(dir, bad);
+    REQUIRE(edited);
+    REQUIRE(edited->assets.size() == 2);
+    auto next = readMidi(dir.getChildFile(edited->assets.back().path), edited->grid.rate);
+    REQUIRE(next);
+    CHECK(next->size() + 1 == events->size());
+    click(studio, u8"Text a značky");
+    auto* chord = find<TextEditor>(studio, "Akordy");
+    REQUIRE(chord);
+    chord->setText("G7", false);
+    chord->onTextChange();
+    click(studio, u8"Uložit do skladby");
+    click(studio, u8"Příprava");
+    click(studio, u8"Zálohovat teď");
+    for (int i = 0; i < 80 && !find<Button>(studio, u8"Zálohovat teď")->isEnabled(); ++i) {
+        tick();
+        studio.resized();
+    }
+    auto files = backups.findChildFiles(File::findFiles, false, "*.rocker2");
+    REQUIRE(files.size() == 1);
+    auto restored = unpackSong(files[0], temp.dir.getChildFile("restored"));
+    REQUIRE(restored);
+    auto read = Song::load(*restored, bad);
+    REQUIRE(read);
+    CHECK_FALSE(bad);
+    REQUIRE(read->cues.contains(0));
+    CHECK(read->cues.at(0).chord == "G7");
+}
+TEST_CASE("Ideas wait for a transient, include pre-roll and stop after silence", "[creative]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    Settings settings;
+    settings.visited = true;
+    REQUIRE(settings.save(temp.file));
+    test::FakeDevice device;
+    Studio studio(device, temp.file);
+    click(studio, cs::ideas);
+    click(studio, "Stop po 3 s ticha");
+    click(studio, u8"Čekat na hraní");
+    fits(studio);
+    test::FakeDevice::Block block{std::vector<float>(480)};
+    for (int i = 0; i < 201; ++i)
+        device.process(block, 480);
+    tick();
+    studio.resized();
+    REQUIRE(find<Button>(studio, u8"Zrušit čekání"));
+    block[0][47] = .25f;
+    device.process(block, 480);
+    block[0][47] = 0;
+    device.process(block, 480);
+    tick();
+    studio.resized();
+    REQUIRE(find<Button>(studio, cs::keepRecording));
+    for (int i = 0; i < 300; ++i)
+        device.process(block, 480);
+    for (int i = 0; i < 80 && !find<Button>(studio, cs::ideaStar); ++i) {
+        tick();
+        studio.resized();
+    }
+    REQUIRE(find<Button>(studio, cs::ideaStar));
+    auto waves = temp.dir.findChildFiles(File::findFiles, true, "*.wav");
+    REQUIRE(waves.size() == 1);
+    auto reader = waveReader(waves[0]);
+    REQUIRE(reader);
+    CHECK(reader->lengthInSamples >= 5 * device.rate);
+    fits(studio);
 }

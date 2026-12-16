@@ -19,6 +19,12 @@ void IdeaInput::push(const float* values, int count) noexcept {
         offset += n;
     }
     published.store(pos + count);
+    // Retain even single transients between UI polls (-36 dBFS).
+    for (int i = count; --i >= 0;)
+        if (std::abs(values[i]) >= 0.015848932f) {
+            lastLoud.store(pos + i + 1);
+            break;
+        }
 }
 bool IdeaInput::write(juce::AudioFormatWriter& writer, Frame from, Frame to) const {
     if (from < 0 || from > to || to > end())

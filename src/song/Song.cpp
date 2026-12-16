@@ -218,6 +218,11 @@ var Song::json() const {
                           {"delka", a.length},
                           {"sampleRate", grid.rate},
                           {"vznik", "nahravka"}}));
+    Array<var> lines, errors;
+    for (const auto& [bar, cue] : cues)
+        lines.add(object({{"takt", bar}, {"akord", cue.chord}, {"text", cue.lyric}}));
+    for (auto frame : mistakes)
+        errors.add(frame);
     for (auto m : dropouts)
         marks.add(m);
     return object({{"schemaVersion", 1},
@@ -232,6 +237,8 @@ var Song::json() const {
                    {"poradi", sequence},
                    {"usporadano", !order.empty()},
                    {"zvuky", files},
+                   {"texty", lines},
+                   {"chyby", errors},
                    {"vypadky", marks}});
 }
 std::optional<Song> Song::parse(const var& v, bool& damaged) {
@@ -251,6 +258,15 @@ std::optional<Song> Song::parse(const var& v, bool& damaged) {
         s.grid.bpm < 30 || s.grid.bpm > 300 || s.grid.beats < 1 || s.grid.beats > 16 ||
         (s.grid.unit != 2 && s.grid.unit != 4 && s.grid.unit != 8 && s.grid.unit != 16))
         return {};
+    for (auto& line : items(v, "texty")) {
+        int bar = field(line, "takt", -1);
+        if (bar >= 0 && bar < 1000000)
+            s.cues[bar] = {field(line, "akord").toString().substring(0, 64),
+                           field(line, "text").toString().substring(0, 64)};
+    }
+    for (auto& frame : items(v, "chyby"))
+        if ((frame.isInt() || frame.isInt64()) && Frame(frame) >= 0 && Frame(frame) < Frame(s.grid.rate) * 86400)
+            s.mistakes.push_back(Frame(frame));
     s.tuning = field(field(v, "ladeni"), "id", "Standard").toString();
     std::set<String> tracks, assets, legacyMix;
     for (auto& t : items(v, "stopy")) {

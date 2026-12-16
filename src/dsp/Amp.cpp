@@ -66,6 +66,8 @@ void Amp::prepare(int sampleRate) {
     // Original windowed-sinc cabinet IR, designed at the actual device rate.
     // Band-limited speaker with a midrange peak and a softer upper midrange.
     const int half = std::max(8, static_cast<int>(std::round(rate * 0.0015)));
+    cabinetDelay = half;
+    sag = bias = 0;
     cabinet.resize(2 * half + 1);
     history.resize(cabinet.size());
     for (int i = -half; i <= half; ++i) {
@@ -98,7 +100,18 @@ void Amp::configure(AmpParameters p) {
     target.treble = eq(p.treble);
     target.presence = eq(p.presence) - 1;
 }
+void Amp::model(float compression, float asymmetry, const std::vector<float>& impulse) {
+    sag = compression;
+    bias = asymmetry;
+    if (!impulse.empty()) {
+        cabinet = impulse;
+        cabinetDelay = 0; // User IRs are causal, not centred like the built-in FIR.
+        history.resize(cabinet.size());
+    }
+    reset();
+}
 void Amp::reset() noexcept {
+    supply = 0;
     upEven = {};
     upOdd = {};
     downEven = {};
@@ -124,8 +137,14 @@ float Amp::process(float x) noexcept {
     env = std::max(std::abs(x), env * release);
     const float openness = env >= current.threshold ? 1.f : 0.f;
     gate += (openness - gate) * (openness > gate ? attack : 1 - release);
-    const float a = distort(current.gain * allpass(x * gate, upEven, even), params.shape);
-    const float b = distort(current.gain * allpass(x * gate, upOdd, odd), params.shape);
+    // Slow supply recovery and asymmetric clipping inside the oversampled stage.
+    if (sag > 0) {
+        supply += (std::abs(x) - supply) * (std::abs(x) > supply ? attack : 1 - release);
+        x /= 1 + sag * 6 * supply;
+    }
+    const auto dc = bias != 0 ? distort(bias, params.shape) : 0.f;
+    const float a = distort(current.gain * allpass(x * gate, upEven, even) + bias, params.shape) - dc;
+    const float b = distort(current.gain * allpass(x * gate, upOdd, odd) + bias, params.shape) - dc;
     const float wet = 0.5f * (allpass(a, downEven, even) + previousOdd);
     previousOdd = allpass(b, downOdd, odd);
     low += lowPole * (wet - low);

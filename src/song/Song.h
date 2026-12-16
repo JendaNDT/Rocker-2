@@ -73,6 +73,10 @@ struct Occurrence {
     juce::String id, section;
     int crop = 0, length = 1;
 };
+struct Cue {
+    juce::String chord, lyric;
+    bool operator==(const Cue&) const = default;
+};
 struct Song {
     bool operator==(const Song&) const = default;
     juce::String title, tuning = "Standard";
@@ -84,7 +88,8 @@ struct Song {
     TakeGroup* groupAt(const juce::String& track, Frame from, Frame to);
     bool addAttempt(Clip pass, Frame from, Frame to, Frame created, bool discarded = false,
                     const juce::String& family = {}, const juce::String& recordingId = {});
-    std::vector<Frame> dropouts;
+    std::vector<Frame> dropouts, mistakes;
+    std::map<int, Cue> cues; // Absolute bar numbers, zero-based.
     int bars = 8;
     float masterDb = 0;
     std::map<juce::String, Section> sections;

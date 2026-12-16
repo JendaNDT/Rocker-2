@@ -414,6 +414,7 @@ void Studio::updateAppearance() {
     }
 }
 Studio::~Studio() {
+    stopAudition();
     Desktop::getInstance().removeDarkModeSettingListener(this);
     if (fileTask.valid())
         fileTask.wait();
@@ -458,6 +459,8 @@ void Studio::refresh(bool notify) {
     }
     answer = -1;
     played = false;
+    stopAudition();
+    waiting.reset();
     stopMetronome();
     stopPreview();
     stopIdea();
@@ -534,6 +537,13 @@ void Studio::finish() {
     persist();
 }
 void Studio::show(Page value) {
+    waiting.reset();
+    learnMarker = false;
+    stopAudition();
+    if (value == Page::tools) {
+        tools.joins.clear();
+        loadCue(int(song.grid.beatAt(std::max<Frame>(0, view.cursor)) / song.grid.beats));
+    }
     if (value != Page::metronome)
         stopMetronome();
     if (value != Page::device)
@@ -591,6 +601,7 @@ void Studio::status(String value) {
 }
 void Studio::timerCallback() {
     projectTick();
+    toolTick();
     pollMidi();
     ideaTick();
     if (page == Page::metronome && metronome)
@@ -762,6 +773,11 @@ void Studio::rebuild() {
     appearanceSelector.setVisible(page != Page::project || !view.distant);
     if (appearanceSelector.isVisible())
         navigation(workspace.removeFromLeft(s::railWidth));
+    if (page == Page::tools && !fileTask.valid()) {
+        toolsPage(workspace);
+        repaint();
+        return;
+    }
     if (page == Page::metronome && !fileTask.valid()) {
         metronomePage(workspace);
         repaint();
@@ -1259,6 +1275,32 @@ bool Studio::keyPressed(const KeyPress& key) {
     if (fileTask.valid())
         return true;
     const int code = key.getKeyCode();
+    if (page == Page::tools && learnMarker) {
+        learnMarker = false;
+        if (key == KeyPress::escapeKey)
+            settings.markerKey = 0;
+        else if (code != settings.pedalKey && code != KeyPress::spaceKey &&
+                 !key.getModifiers().isAnyModifierKeyDown())
+            settings.markerKey = code;
+        else {
+            status(String(u8"Vyber jinou klávesu než ovládání záznamu."));
+            return true;
+        }
+        persist();
+        status({});
+        return true;
+    }
+    if (page == Page::project && performance && performance->recording && !diagnosing &&
+        !testingLoad && !key.getModifiers().isAnyModifierKeyDown() && code != settings.pedalKey &&
+        (code == KeyPress::F8Key || code == settings.markerKey)) {
+        auto frame = playPosition();
+        if (frame >= performance->start && (song.mistakes.empty() ||
+            std::abs(frame - song.mistakes.back()) > song.grid.rate / 3)) {
+            song.mistakes.push_back(frame);
+            status(String(u8"Chyba označena • takt ") + String(1 + song.grid.beatAt(frame) / song.grid.beats));
+        }
+        return true;
+    }
     if (pedalLearning && page == Page::device) {
         pedalLearning = false;
         if (key != KeyPress::escapeKey && !key.getModifiers().isAnyModifierKeyDown()) {

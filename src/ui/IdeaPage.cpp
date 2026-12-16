@@ -43,6 +43,7 @@ void Studio::chooseIdea(const Idea& idea) {
 void Studio::enableInsurance() {
     if (ideaRecording)
         return;
+    waiting.reset();
     settings.insurance = !settings.insurance;
     link.audio.setInsurance(settings.insurance);
     persist();
@@ -99,6 +100,7 @@ void Studio::startIdea(bool retrospective) {
     triggerAsyncUpdate();
 }
 void Studio::stopIdea() {
+    autoStarted = false;
     if (!ideaRecording)
         return;
     if (ideaMetronome) {
@@ -132,6 +134,7 @@ void Studio::stopPreview() {
     }
 }
 void Studio::playIdea(bool tap) {
+    waiting.reset();
     if (ideaRecording || savingIdea.valid())
         return;
     if (ideaPreview) {
@@ -240,6 +243,21 @@ void Studio::makeIdeaSong() {
         status(cs::freeTempo);
 }
 void Studio::ideaTick() {
+    if (waiting) {
+        if (!link.online || waiting != link.audio.ideaInput) {
+            waiting.reset();
+            status(cs::badIdeaInput);
+        } else if (waiting->lastSignal() > armedAt) {
+            waiting.reset();
+            startIdea(false);
+            autoStarted = bool(ideaRecording);
+        }
+    }
+    if (autoStarted && autoSilence && link.audio.ideaInput) {
+        auto& input = *link.audio.ideaInput;
+        if (input.end() - input.lastSignal() >= 3 * input.rate)
+            stopIdea();
+    }
     if (ready(preparingPreview))
         finishPreview();
     if (ready(savingIdea)) {
@@ -306,6 +324,37 @@ void Studio::ideaPage(Rect area) {
         ideaTrace = area.removeFromTop(s::soundDeck);
         return;
     }
+    button(waiting ? String(u8"Zrušit čekání") : String(u8"Čekat na hraní"), cell(head, s::nameWidth), [this] {
+        if (waiting) {
+            waiting.reset();
+            status({});
+        } else if (link.online && link.audio.ideaInput && !link.caps.inputs.isEmpty()) {
+            stopPreview();
+            waiting = link.audio.ideaInput;
+            armedAt = waiting->end();
+            status(String(u8"Čekám na signál nad −36 dB. Uložím i dvě sekundy před začátkem."));
+        } else
+            status(cs::badIdeaInput);
+    }, waiting ? selected : plain)->setEnabled(!savingIdea.valid());
+    button("Stop po 3 s ticha", cell(head, s::nameWidth), [this] {
+        autoSilence = !autoSilence;
+        triggerAsyncUpdate();
+    }, autoSilence ? selected : plain);
+    button("Zjistit BPM", cell(head, s::clipWidth), [this] {
+        if (const auto* selectedIdea = pickedIdea()) {
+            auto updated = *selectedIdea;
+            auto reader = waveReader(ideas->wave(updated.id));
+            auto result = reader ? detectTempo(*reader) : std::nullopt;
+            if (!result) {
+                status(String(u8"Rytmus není dost pravidelný. Zkus vyťukat tempo."));
+                return;
+            }
+            updated.bpm = result->bpm;
+            updated.firstBeat = result->firstBeat;
+            status(ideas->update(updated) ? String(u8"Odhad tempa • ") + String(updated.bpm, 0) + " BPM"
+                                          : cs::ideaSaveError);
+        }
+    })->setEnabled(pickedIdea() && !waiting && !savingIdea.valid());
     auto actions = row(area);
     button(
         cs::record, cell(actions, s::nameWidth), [this] { startIdea(false); }, 1)
@@ -331,7 +380,9 @@ void Studio::ideaPage(Rect area) {
         tempo->getProperties().set("number", true);
     } else if (link.caps.inputs.size() > 1)
         combo(cs::chooseIdeaInput, actions, inputNames(), link.audio.ideaPort.load(), [this](int i) {
+            waiting.reset();
             link.audio.ideaPort = i;
+            status({});
             if (link.audio.ideaInput)
                 link.audio.ideaInput->forget();
         });
