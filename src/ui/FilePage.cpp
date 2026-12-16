@@ -1,6 +1,5 @@
 #include "Studio.h"
 #include "Strings.h"
-#include "storage/ProjectFiles.h"
 #include "storage/AtomicFile.h"
 
 namespace rocker {
@@ -58,11 +57,14 @@ void Studio::startPackage(bool open, File file) {
         }
     }
     fileTask = std::async(std::launch::async, [open, file, project = projectDir, root = libraryRoot] {
+        FileResult result;
         if (open) {
-            auto dir = unpackSong(file, root);
-            return FileResult{dir.value_or(File{}), bool(dir)};
-        }
-        return FileResult{{}, packSong(project, file.withFileExtension(".rocker2"))};
+            auto dir = unpackSong(file, root, &result.issue);
+            result.song = dir.value_or(File{});
+            result.ok = dir.has_value();
+        } else
+            result.ok = packSong(project, file.withFileExtension(".rocker2"), &result.issue);
+        return result;
     });
     triggerAsyncUpdate();
 }
@@ -72,6 +74,10 @@ void Studio::pollFiles() {
     auto loaded = fileTask.get();
     if (loaded.ok && loaded.song != File{})
         openProject(loaded.song);
+    else if (loaded.issue.missingAsset.isNotEmpty())
+        status(cs::missingAsset + loaded.issue.missingAsset + cs::divider + loaded.issue.document);
+    else if (loaded.issue.document.isNotEmpty())
+        status(cs::invalidDocument + loaded.issue.document);
     else
         status(loaded.ok ? cs::transferDone : cs::transferFailed);
 }
@@ -81,10 +87,12 @@ void Studio::chooseLibrary() {
                              [self = Component::SafePointer<Studio>(this)](const FileChooser& f) {
                                  if (!self || !f.getResult().isDirectory())
                                      return;
+                                 if (!self->settings.saveLibraryFolder(self->settingsFile, f.getResult())) {
+                                     self->status(cs::settingsError);
+                                     return;
+                                 }
                                  self->libraryRoot = f.getResult();
-                                 self->settings.libraryPath = self->libraryRoot.getFullPathName();
-                                 self->persist();
-                                 self->status(syncedFolder(self->libraryRoot) ? cs::syncPath : cs::saved);
+                                 self->status(syncedFolder(self->libraryRoot) ? cs::syncPath : cs::librarySaved);
                              });
 }
 void Studio::beginRemap(int onlyTrack) {
@@ -157,30 +165,30 @@ void Studio::remapPage(Rect area) {
     auto* apply = button(
         cs::apply, actions.removeFromLeft(s::clipWidth),
         [this] {
-            for (size_t i = 0; i < song.tracks.size(); ++i) {
-                if (singleRemap >= 0 && i != size_t(singleRemap))
-                    continue;
-                auto& ports = remapped[i];
-                if (ports.size() > 1 && ports[0].isNotEmpty() && ports[0] == ports[1]) {
-                    status(cs::missingInputs);
-                    return;
-                }
-            }
-            for (size_t i = 0; i < song.tracks.size(); ++i) {
+            auto next = song;
+            for (size_t i = 0; i < next.tracks.size(); ++i) {
                 if (singleRemap >= 0 && i != size_t(singleRemap))
                     continue;
                 auto ports = remapped[i];
-                if (singleRemap >= 0 && (ports.isEmpty() || ports.contains(String{}))) {
+                if ((ports.size() > 1 && ports[0].isNotEmpty() && ports[0] == ports[1]) ||
+                    (singleRemap >= 0 && (ports.isEmpty() || ports.contains(String{})))) {
                     status(cs::missingInputs);
                     return;
                 }
                 ports.removeEmptyStrings();
-                song.tracks[i].inputs = ports;
-                bindInput(song.tracks[i]);
+                next.tracks[i].inputs = ports;
+            }
+            if (!writeSong(next, cs::remap))
+                return;
+            song = std::move(next);
+            for (size_t i = 0; i < song.tracks.size(); ++i)
+                if (singleRemap < 0 || i == size_t(singleRemap))
+                    bindInput(song.tracks[i]);
+            if (!saveView()) {
+                status(cs::remapViewSaveError);
+                return;
             }
             singleRemap = -1;
-            saveSong();
-            saveView();
             show(Page::project);
         },
         1);

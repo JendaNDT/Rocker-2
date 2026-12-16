@@ -100,6 +100,22 @@ TEST_CASE("Settings round trip, partial fields and corrupt files") {
     REQUIRE(t.file.replaceWithText("{!!!"));
     CHECK(Settings::load(t.file).device == DeviceChoice{});
 }
+TEST_CASE("A failed library change preserves the previous folder until retry", "[files]") {
+    Temp temp;
+    Settings settings;
+    auto oldFolder = temp.dir.getChildFile("old");
+    auto newFolder = temp.dir.getChildFile("new");
+    REQUIRE(oldFolder.createDirectory().wasOk());
+    REQUIRE(newFolder.createDirectory().wasOk());
+    REQUIRE(settings.saveLibraryFolder(temp.file, oldFolder));
+    BlockedProjectFile blocked(temp.file);
+    CHECK_FALSE(settings.saveLibraryFolder(temp.file, newFolder));
+    CHECK(settings.libraryPath == oldFolder.getFullPathName());
+    blocked.restore();
+    CHECK(Settings::load(temp.file).libraryPath == oldFolder.getFullPathName());
+    REQUIRE(settings.saveLibraryFolder(temp.file, newFolder));
+    CHECK(Settings::load(temp.file).libraryPath == newFolder.getFullPathName());
+}
 TEST_CASE("System appearance follows the desktop and explicit palettes stay fixed", "[appearance]") {
     ScopedJuceInitialiser_GUI gui;
     Theme skin;
@@ -1975,6 +1991,44 @@ TEST_CASE("Recording workflow offers the saved take, monitor help and explicit i
         click(studio, cs::stopSong);
         CHECK_FALSE(find<Button>(studio, cs::listenTake));
         CHECK(studio.statusText() == cs::takeNeedsRecovery);
+    }
+    SECTION("Input remapping retains the selection and reports which write failed") {
+        const bool blockSong = GENERATE(true, false);
+        const bool singleTrack = GENERATE(true, false);
+        if (singleTrack) {
+            fake.disconnect();
+            fake.attached = true;
+            fake.changed();
+            studio.resized();
+            click(studio, cs::chooseInput);
+        } else {
+            click(studio, cs::fileMenu);
+            click(studio, cs::remap);
+        }
+        REQUIRE(studio.currentPage() == Page::remap);
+        auto input = cs::newInput + " 1";
+        chooseItem(studio, input, 2);
+        BlockedProjectFile blocked(dir.getChildFile(blockSong ? "skladba.json" : "zobrazeni.json"));
+        click(studio, cs::apply);
+        REQUIRE(studio.currentPage() == Page::remap);
+        CHECK(studio.statusText() == (blockSong ? cs::songSaveError : cs::remapViewSaveError));
+        auto* selector = find<ComboBox>(studio, input);
+        REQUIRE(selector);
+        CHECK(selector->getSelectedItemIndex() == 2);
+        fits(studio);
+        blocked.restore();
+        bool bad = false;
+        auto stored = Song::load(dir, bad);
+        REQUIRE(stored);
+        CHECK(stored->tracks.front().inputs[0] == (blockSong ? "In 1" : "In 2"));
+        click(studio, cs::apply);
+        REQUIRE(studio.currentPage() == Page::project);
+        stored = Song::load(dir, bad);
+        REQUIRE(stored);
+        CHECK(stored->tracks.front().inputs[0] == "In 2");
+        auto saved = ViewState::load(dir);
+        REQUIRE(saved.inputDevices.contains("g"));
+        CHECK(saved.inputDevices.at("g").endsWith("/Studio USB"));
     }
     SECTION("Only the missing side of a stereo track needs repair") {
         song.tracks[0].inputs = StringArray{"In 1", "In 2"};

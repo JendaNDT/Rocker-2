@@ -45,14 +45,16 @@ Na Macu můžeš v nabídce **Poslat mix…** zvolit **M4A (AAC) · 256 kb/s**, 
 ## Přenos skladby a kontrola sestavy
 
 1. Ve skladbě otevři **Soubor → Zabalit skladbu** a ulož jeden soubor s příponou **.rocker2**. Obsahuje skladbu, zobrazení, WAV, MIDI a uložené verze. Na druhém počítači zvol **Otevřít balík** nebo přetáhni soubor na úvod. Rocker zkontroluje obsah a vytvoří novou složku skladby.
-2. Pokud se jména vstupů liší, u každé stopy vyber zásuvku nové zvukovky. Přiřazení můžeš odložit nebo znovu otevřít přes **Soubor → Přiřadit vstupy**.
+2. Pokud se jména vstupů liší, u každé stopy vyber zásuvku nové zvukovky. Přiřazení můžeš odložit nebo znovu otevřít přes **Soubor → Přiřadit vstupy**. Když se zápis nezdaří, výběr zůstane otevřený. Po obnovení přístupu ke složce nebo uvolnění místa stiskni znovu **Potvrdit**.
 3. V **Soubor → Uklidit skladbu** zkontroluj počet nepoužitých souborů. Teprve **Přesunout do koše** pošle soubory do systémového koše. Nahrávky potřebné pro pokusy, díly, Zpět a uložené verze zůstanou.
 4. Pod 30 minut volného místa pro právě připravené vstupy se objeví varování. Pod rezervou 500 MB Rocker záznam zastaví a dokončí zápis. Při odpojení zvukovky otevři Zapojení, připoj ji a zkontroluj vstupy.
 5. V **Hraj → Diagnostika** najdeš **Kontrolu sestavy**. **Uložit zprávu** vytvoří místní textový soubor pro Jendu. **Složka skladeb** vybere místo pro nové skladby, například místní složku mimo OneDrive. Při různých vstupních a výstupních zařízeních Windows Audio nejprve vyber jednu zvukovku pro oba směry.
 
+Při balení i otevírání Rocker kontroluje také soubory potřebné pro starší verze. Když některá nahrávka chybí, zobrazí její název a soubor skladby nebo verze, která ji potřebuje. Vrať nahrávku do složky **Zvuk** v původní skladbě a vytvoř balík znovu. Při neúspěšném balení zůstane předchozí balík zachovaný.
+
 Pokud se frekvence přenesené skladby liší od nastavení zvukovky, Rocker ukáže obě hodnoty. Nabízí-li zvukovka požadovanou frekvenci, použij přímo ve skladbě **Přepnout zvukovku na …**. Po přepnutí můžeš znovu změřit zpoždění v Diagnostice.
 
-**Složka skladeb** určuje místo pro nové skladby. Nápady dál najdeš ve stejné knihovně a ze zachyceného riffu můžeš vytvořit skladbu v nově vybrané složce.
+**Složka skladeb** určuje místo pro nové skladby. Pokud se změnu nepodaří uložit, zůstane vybraná původní složka. Nápady dál najdeš ve stejné knihovně a ze zachyceného riffu můžeš vytvořit skladbu v nově vybrané složce.
 
 V Míchej otevři **Poslat mix… → Stopy zvlášť → Uložit stopy**. V `Exporty` vznikne složka s WAV soubory. V jiném studiu je vlož všechny na začátek projektu. Mají stejnou délku, včetně dozvuku. Bicí ze společné soupravy jsou v jednom stereo souboru. Ztlumené stopy se vynechají. Soubory mají hlasitost a polohu podle jednotlivých stop. Celkovou hlasitost výstupu nastavíš v cílovém studiu.
 

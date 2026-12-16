@@ -38,6 +38,7 @@ struct Settings {
     static juce::File location();
     static Settings load(const juce::File&);
     bool save(const juce::File&) const;
+    bool saveLibraryFolder(const juce::File& settingsFile, const juce::File& folder);
     static juce::String inputKey(const DeviceChoice&, int channel);
 };
 } // namespace rocker
