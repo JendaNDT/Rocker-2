@@ -23,7 +23,12 @@ void Studio::navigation(Rect bounds) {
     const bool workspace = page == Page::project;
     const bool capturing = (performance && performance->recording) || bool(ideaRecording);
     const bool canLeave = !capturing && !fileTask.valid() && !delivery.valid();
+    auto help = [this, &item] {
+        item(String(u8"Nápověda"), String(u8"Nápověda"), Icon::help, false,
+             [this] { openGuide(); }, true, "F1");
+    };
     if (focusedRecording()) {
+        help();
         rail = rail.withTop(rail.getBottom() - 4 * (s::railItemHeight + s::grid));
         appearanceSelector.setBounds(rail.removeFromTop(s::railItemHeight));
         return;
@@ -66,6 +71,7 @@ void Studio::navigation(Rect bounds) {
     }
     item(String(u8"Nástroje"), String(u8"Nástroje"), Icon::tools, page == Page::tools,
          [this] { show(Page::tools); }, canLeave);
+    help();
     rail = rail.withTop(rail.getBottom() - 4 * (s::railItemHeight + s::grid));
     appearanceSelector.setBounds(rail.removeFromTop(s::railItemHeight));
     rail.removeFromTop(s::grid);
