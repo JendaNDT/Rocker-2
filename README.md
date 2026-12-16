@@ -4,6 +4,10 @@ Domácí studio pro kytaru a bicí. Můžeš nahrát bicí, dohrát k nim kytaru
 
 Ruční zkoušky podle níže uvedených postupů proběhnou až po vydání hotové aplikace. Během vývoje se každá etapa ověřuje automaticky.
 
+## Návod přímo v aplikaci
+
+Na Úvodu klikni na **Jak začít**. Tlačítko **Nápověda** nebo **F1** nabídne postup pro otevřenou obrazovku. Piš do hledání třeba „neslysim“ nebo „klavesy“. Přes **Zmenšit** můžeš při čtení dál pracovat. **Obsah** vrátí seznam kapitol a **Esc** návod zavře. [Celý návod](docs/Navod.md) je součástí programu a funguje i bez internetu.
+
 ## Tvůrčí nástroje ve vývojové větvi
 
 V **Nápadech** může záznam začít prvním úderem do strun. Při zakládání skladby můžeš vybrat šablonu kapely. Na levé liště otevři **Nástroje** pro zálohy, skládání pokusů, dvojitou kytaru, doprovodné bicí, editaci MIDI, zvukové efekty, trénink riffů a práci s textem. [Návod od nápadu k mixu](docs/09_TVURCI_NASTROJE.md)

@@ -65,6 +65,21 @@ void paintIcon(juce::Graphics& g, Icon icon, juce::Colour ink, juce::Rectangle<f
         }
         return;
     }
+    if (icon == Icon::help) {
+        juce::Graphics::ScopedSaveState save(g);
+        const float side = std::min(bounds.getWidth(), bounds.getHeight());
+        g.addTransform(juce::AffineTransform::scale(side / 24.f)
+                           .translated(bounds.getCentreX() - side / 2, bounds.getCentreY() - side / 2));
+        g.setColour(ink);
+        g.drawEllipse(2, 2, 20, 20, 2);
+        juce::Path hook;
+        hook.startNewSubPath(9, 9);
+        hook.cubicTo(9, 5, 15, 5, 15, 9);
+        hook.cubicTo(15, 11.5f, 12, 11, 12, 14);
+        g.strokePath(hook, juce::PathStrokeType(2));
+        g.fillEllipse(10.8f, 16, 2.4f, 2.4f);
+        return;
+    }
     if (icon == Icon::tools) {
         g.setColour(ink);
         const float side = std::min(bounds.getWidth(), bounds.getHeight());

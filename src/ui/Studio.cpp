@@ -1,4 +1,5 @@
 #include "Studio.h"
+#include "Guide.h"
 #include "Strings.h"
 #include <BinaryData.h>
 namespace rocker {
@@ -455,6 +456,7 @@ void Studio::updateAppearance() {
     }
 }
 Studio::~Studio() {
+    guide.reset();
     stopAudition();
     Desktop::getInstance().removeDarkModeSettingListener(this);
     if (fileTask.valid())
@@ -685,7 +687,11 @@ void Studio::identifyGuitar() {
     persist();
 }
 void Studio::handleAsyncUpdate() { rebuild(); }
-void Studio::resized() { rebuild(); }
+void Studio::resized() {
+    rebuild();
+    if (guide)
+        guide->place();
+}
 void Studio::paint(Graphics& g) {
     g.fillAll(skin.colour(s::background));
     const auto content = getLocalBounds().withTrimmedLeft(navigationBounds.getWidth());
@@ -906,6 +912,9 @@ void Studio::makeHome(Rect area) {
     workspaceHeading = area.removeFromTop(s::workspaceHeader);
     auto heading = workspaceHeading.reduced(s::inset, 0);
     text(cs::navHome, heading.removeFromLeft(s::nameWidth), s::workspaceTitle, s::chalk, false, true);
+    button(String(u8"Jak začít"), heading.removeFromLeft(160).reduced(0, 8),
+           [this] { openGuide(true); }, primary, {}, Icon::help);
+    heading.removeFromLeft(s::inset);
     scaleSelector(heading.removeFromLeft(s::nameWidth));
     deviceStatus(heading);
 
@@ -1326,6 +1335,19 @@ bool Studio::keyStateChanged(bool down) {
     return false;
 }
 bool Studio::keyPressed(const KeyPress& key) {
+    const bool assignedF1 =
+        (settings.pedalKey == KeyPress::F1Key &&
+         (page == Page::project || page == Page::ideas || page == Page::home)) ||
+        (settings.markerKey == KeyPress::F1Key && page == Page::project && performance && performance->recording);
+    if (key == KeyPress::F1Key && !learnMarker && !pedalLearning && !assignedF1) {
+        if (guide && guide->isVisible())
+            guide->close();
+        else
+            openGuide();
+        return true;
+    }
+    if (guide && guide->isVisible() && (guide->coversStudio() || key == KeyPress::escapeKey))
+        return guide->keyPressed(key);
     if (roll) {
         if (key.getKeyCode() == KeyPress::deleteKey || key.getKeyCode() == KeyPress::backspaceKey)
             rollDelete();

@@ -1659,6 +1659,14 @@ TEST_CASE("A-17 redesign keeps the transport stable and gives the mixer a collap
     fits(studio);
     for (int pixels : {1280, 1920})
         snapshot(studio, "37-hraj-nahravani", pixels);
+    REQUIRE(studio.keyPressed(KeyPress(KeyPress::F1Key)));
+    auto* guide = find<Component>(studio, u8"Nápověda Rocker 2");
+    REQUIRE(guide);
+    CHECK(guide->isVisible());
+    CHECK_FALSE(guide->getBounds().intersects(record));
+    CHECK(bounds(cs::stopSong) == record);
+    REQUIRE(studio.keyPressed(KeyPress(KeyPress::escapeKey)));
+    CHECK_FALSE(guide->isVisible());
     test::FakeDevice::Block input{std::vector<float>(512, .2f)};
     for (int i = 0; i < 16; ++i)
         fake.process(input, 512);
@@ -2702,4 +2710,98 @@ TEST_CASE("A mouse can compose and resize a note without a connected keyboard", 
     REQUIRE(find<Slider>(studio, u8"Síla úhozu") == nullptr);
     click(studio, u8"Zahodit změny");
     fits(studio);
+}
+
+TEST_CASE("Offline guide follows the page and keeps unfinished work intact", "[guide]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    Settings settings;
+    settings.visited = true;
+    REQUIRE(settings.save(temp.file));
+    test::FakeDevice device;
+    Studio studio(device, temp.file);
+    auto press = [&](String label) {
+        INFO(label.toStdString());
+        auto* button = find<Button>(studio, label);
+        REQUIRE(button);
+        REQUIRE(button->isVisible());
+        REQUIRE(button->isEnabled());
+        button->onClick();
+    };
+    auto selected = [&](String label) {
+        auto* topic = find<Button>(studio, String(u8"Kapitola ") + label);
+        REQUIRE(topic);
+        CHECK(topic->getToggleState());
+    };
+    press(u8"Jak začít");
+    auto* guide = find<Component>(studio, u8"Nápověda Rocker 2");
+    REQUIRE(guide);
+    CHECK(guide->isVisible());
+    selected(u8"Moje první nahrávka");
+    snapshot(studio, "54-napoveda", 1280);
+    press(u8"Další");
+    selected(u8"Jak se tu vyznat");
+    press(u8"Předchozí");
+    auto* next = find<Button>(*guide, u8"Další");
+    REQUIRE(next);
+    int pages = 1;
+    while (next->isEnabled() && pages < 100) {
+        next->onClick();
+        ++pages;
+    }
+    CHECK(pages >= 42);
+    CHECK_FALSE(next->isEnabled());
+    selected(u8"Klávesové zkratky");
+    auto* search = find<TextEditor>(*guide, u8"Hledat v návodu");
+    REQUIRE(search);
+    search->setText("asdfghjkl", false);
+    search->onTextChange();
+    CHECK_FALSE(find<Button>(*guide, u8"Další")->isEnabled());
+    search->setText(u8"NESLYŠÍM", false);
+    search->onTextChange();
+    selected(u8"Nic neslyším");
+    search->setText("klavesy", false);
+    search->onTextChange();
+    selected(u8"MIDI klávesy");
+    search->setText("klavesy usb", false);
+    search->onTextChange();
+    press(u8"Kapitola MIDI klávesy");
+    press(u8"Vyčistit");
+    selected(u8"MIDI klávesy");
+    press(u8"Větší text");
+    press(u8"Zmenšit");
+    CHECK(guide->getWidth() < studio.getWidth() / 2);
+    snapshot(studio, "55-maly-navod", 1280);
+    press("Doleva");
+    CHECK(guide->getX() < 30);
+    press(u8"Obsah");
+    selected(u8"MIDI klávesy");
+    auto* selector = find<ComboBox>(studio, cs::appearance);
+    REQUIRE(selector);
+    selector->setSelectedItemIndex(2, sendNotificationSync);
+    studio.setSize(1920, 1080);
+    CHECK(guide->getBounds() == studio.getLocalBounds());
+    selected(u8"MIDI klávesy");
+    studio.setSize(1280, 720);
+    snapshot(studio, "56-navod-tmavy", 1920);
+    press(u8"Zavřít návod");
+    CHECK_FALSE(guide->isVisible());
+
+    click(studio, cs::song);
+    auto* title = find<TextEditor>(studio, cs::titleSong);
+    REQUIRE(title);
+    title->setText(u8"Můj první pokus", false);
+    REQUIRE(studio.keyPressed(KeyPress(KeyPress::F1Key)));
+    selected(u8"Nová skladba");
+    CHECK(guide->getBounds() == studio.getLocalBounds());
+    CHECK(studio.keyPressed(KeyPress(KeyPress::escapeKey)));
+    CHECK_FALSE(guide->isVisible());
+    REQUIRE(find<TextEditor>(studio, cs::titleSong) == title);
+    CHECK(title->getText() == String(u8"Můj první pokus"));
+    click(studio, cs::back);
+    click(studio, cs::setup);
+    press(u8"Nápověda");
+    selected(u8"Zapojení a sluchátka");
+    CHECK(studio.keyPressed(KeyPress(KeyPress::F1Key)));
+    CHECK_FALSE(guide->isVisible());
 }
