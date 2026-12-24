@@ -109,8 +109,11 @@ void Studio::openProject(File dir) {
     previewGroup.clear();
     browsingVersions = false;
     drag = Drag::none;
-    if (!sameProject)
+    if (!sameProject) {
         clipboard = {};
+        tools = {};
+        nextBackup = 0;
+    }
 
     library.data.clear();
     bool damaged = false;
@@ -554,6 +557,9 @@ void Studio::projectPage(Rect area) {
                       draftBeats = meters[i].upToFirstOccurrenceOf("/", false, false).getIntValue();
                       draftUnit = meters[i].fromFirstOccurrenceOf("/", false, false).getIntValue();
                   });
+            if (!editingTempo)
+                combo(String(u8"Šablona"), row(area), {String(u8"Výchozí"), "Kapela", String(u8"Kytara a zpěv")}, songTemplate,
+                      [this](int i) { songTemplate = i; });
             if (editingTempo && !song.clips.empty())
                 text(cs::editTempoWarning, row(area), s::body, s::warning);
         } else if (view.selected < (int)song.tracks.size() && song.tracks[view.selected].kind == "midi") {
@@ -632,6 +638,21 @@ void Studio::projectPage(Rect area) {
                             if (t.inputs.isEmpty() && link.caps.inputs.size() == 1)
                                 t.inputs.add(link.caps.inputs[0]);
                             fresh.tracks.push_back(t);
+                        }
+                        if (songTemplate) {
+                            auto guitar = fresh.tracks.back();
+                            if (songTemplate == 1) {
+                                fresh.tracks.back().name = "Kytara L";
+                                fresh.tracks.back().pan = -0.8f;
+                                guitar.id = Uuid().toString();
+                                guitar.name = "Kytara P";
+                                guitar.pan = 0.8f;
+                                fresh.tracks.push_back(guitar);
+                                fresh.tracks.push_back({Uuid().toString(), "Basa", "jine", guitar.inputs});
+                            } else {
+                                fresh.tracks = {guitar};
+                            }
+                            fresh.tracks.push_back({Uuid().toString(), String(u8"Zpěv"), "jine", guitar.inputs});
                         }
                         if (!fresh.save(folder) || !fresh.archive(folder)) {
                             status(cs::songSaveError);
@@ -764,6 +785,7 @@ void Studio::projectPage(Rect area) {
             monitorHelpOpen = !monitorHelpOpen;
             triggerAsyncUpdate();
         });
+    cueBounds = heading;
     const bool mismatched = link.online && link.current.rate != song.grid.rate;
     if (mismatched && !performance) {
         auto rateRow = row(area);

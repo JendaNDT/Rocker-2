@@ -17,6 +17,8 @@ struct Settings {
     Appearance appearance = Appearance::system;
     std::map<juce::String, DrumSetup> drumSetups;
     juce::String libraryPath, clockOverride;
+    juce::String backupFolder;
+    int backupMinutes = 0, markerKey = 0;
     int pedalKey = 0;
     int clickVolume = 100, clickSound = 0;
     struct MidiSetup {

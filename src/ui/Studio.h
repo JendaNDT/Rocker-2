@@ -2,6 +2,7 @@
 #include "storage/Settings.h"
 #include "storage/ProjectFiles.h"
 #include "Tokens.h"
+#include "engine/Creative.h"
 #include "Icons.h"
 #include "song/Edit.h"
 #include <functional>
@@ -30,7 +31,8 @@ enum class Page {
     project,
     trackSettings,
     rescue,
-    remap
+    remap,
+    tools
 };
 enum ButtonStyle {
     plain, primary, recording, newSong, clipButton, tunerButton, selected,
@@ -90,6 +92,34 @@ class Studio final : public juce::Component,
         bool right;
     };
     Theme skin;
+    int songTemplate = 0;
+    bool gapClick = false, autoSilence = false, autoStarted = false, learnMarker = false;
+    Frame armedAt = 0;
+    std::shared_ptr<IdeaInput> waiting;
+    struct ToolState {
+        int tab = 0, group = 0, first = 0, second = 1, width = 80, cut = 50;
+        int genre = 0, intensity = 85, human = 15, midiClip = 0, hit = 0, pad = 0, velocity = 100;
+        int ampA = 1, ampB = 3, sag = 30, bias = 15, wet = 100, mixVersion = 0, mistake = 0;
+        juce::String chord, lyric, bar = "1", tick = "0";
+        juce::File cabinet, effect;
+        std::map<int, int> joins;
+    } tools;
+    std::unique_ptr<Audition> listening;
+    std::future<std::unique_ptr<Audition>> rendering;
+    std::future<bool> backingUp;
+    juce::String backupState, renderedName;
+    double nextBackup = 0;
+    Frame renderedAt = 0;
+    bool acceptRender = false;
+    void toolsPage(Rect);
+    void toolTick();
+    void stopAudition();
+    void renderTool(Render mode);
+    void chooseToolFile(int kind);
+    bool applyTool(Song, juce::String);
+    void addRender(const juce::AudioBuffer<float>&);
+    void backup();
+    void loadCue(int bar);
     juce::ComboBox appearanceSelector;
     void darkModeSettingChanged() override;
     void updateAppearance();
@@ -237,7 +267,7 @@ class Studio final : public juce::Component,
     double lastTap = 0, lastArchive = 0;
     Rect timelineArea, ruler, sectionStrip;
     Rect navigationBounds, workspaceHeading, transportBounds, transportPosition, transportInfo;
-    Rect inspectorBounds;
+    Rect inspectorBounds, cueBounds;
     Rect metroBeats;
     Page metroReturn = Page::home;
     BeatGrid metroGrid;

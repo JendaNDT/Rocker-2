@@ -9,6 +9,7 @@ class IdeaInput {
   public:
     explicit IdeaInput(int rate, bool insurance = true);
     void push(const float*, int) noexcept;
+    Frame lastSignal() const { return lastLoud.load(); }
     Frame end() const { return published.load(); }
     Frame earliest() const { return std::max(resetAt.load(), end() - Frame(rate) * (history ? 120 : 2)); }
     bool hasHistory() const { return history; }
@@ -20,7 +21,7 @@ class IdeaInput {
     const int capacity;
     const bool history;
     std::unique_ptr<std::atomic<float>[]> ring;
-    std::atomic<Frame> published{0}, writingTo{0}, resetAt{0};
+    std::atomic<Frame> published{0}, lastLoud{0}, writingTo{0}, resetAt{0};
 };
 // Takes a stable reference to the device buffer, including across disconnection.
 class IdeaRecording {

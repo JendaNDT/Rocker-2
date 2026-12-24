@@ -41,9 +41,10 @@ class Amp {
   public:
     void prepare(int sampleRate);
     void configure(AmpParameters);
+    void model(float sag, float bias, const std::vector<float>& impulse);
     void reset() noexcept;
     float process(float) noexcept;
-    int delaySamples() const noexcept { return static_cast<int>(cabinet.size() / 2) + 3; }
+    int delaySamples() const noexcept { return cabinetDelay + 3; }
 
   private:
     struct DelayLine {
@@ -57,7 +58,8 @@ class Amp {
     using Branch = std::array<float, 3>;
     Branch upEven{}, upOdd{}, downEven{}, downOdd{};
     float previousOdd = 0;
-    int head = 0, rate = 48000;
+    int head = 0, rate = 48000, cabinetDelay = 0;
+    float sag = 0, bias = 0, supply = 0;
     std::vector<float> cabinet, history;
     AmpParameters params = presets[0];
     struct Controls {

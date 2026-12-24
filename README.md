@@ -4,6 +4,10 @@ Domácí studio pro kytaru a bicí. Můžeš nahrát bicí, dohrát k nim kytaru
 
 Ruční zkoušky podle níže uvedených postupů proběhnou až po vydání hotové aplikace. Během vývoje se každá etapa ověřuje automaticky.
 
+## Tvůrčí nástroje ve vývojové větvi
+
+V **Nápadech** může záznam začít prvním úderem do strun. Při zakládání skladby můžeš vybrat šablonu kapely. Na levé liště otevři **Nástroje** pro zálohy, skládání pokusů, dvojitou kytaru, doprovodné bicí, editaci MIDI, zvukové efekty, trénink riffů a práci s textem. [Návod od nápadu k mixu](docs/09_TVURCI_NASTROJE.md)
+
 ## Světlý a tmavý vzhled v sestavení 1.2.0
 
 Na levé liště nad Metronomem otevři **Vzhled**. Výchozí volba **Podle systému** sleduje světlý nebo tmavý režim Windows či macOS i při otevřené aplikaci. **Světlý** používá porcelánové plochy a inkoustově modré ovládání. **Tmavý** kombinuje grafitové plochy s jantarovým zvýrazněním. Ruční volbu si Rocker pamatuje i po zavření.
@@ -12,7 +16,7 @@ Vzhled můžeš přepnout uprostřed přehrávání nebo nahrávání. Tlačítk
 
 ## Rozložení 1b
 
-Na levé liště jsou **Úvod**, **Nápady**, režimy **Hraj / Stříhej / Míchej**, **Metronom**, **Ladička** a **Zapojení**. Ve skladbě jsou přehrávání a nahrávání dole. U každé stopy ji můžeš připravit, ztlumit nebo pustit sólo. Pravý panel se mění podle režimu. V Míchej ho můžeš sbalit tlačítkem v záhlaví, aby časová osa měla víc místa. [Plán redesignu](docs/07_PLAN_REDESIGNU_1B.md)
+Na levé liště jsou **Úvod**, **Nápady**, režimy **Hraj / Stříhej / Míchej**, **Nástroje**, **Metronom**, **Ladička** a **Zapojení**. Ve skladbě jsou přehrávání a nahrávání dole. U každé stopy ji můžeš připravit, ztlumit nebo pustit sólo. Pravý panel se mění podle režimu. V Míchej ho můžeš sbalit tlačítkem v záhlaví, aby časová osa měla víc místa. [Plán redesignu](docs/07_PLAN_REDESIGNU_1B.md)
 
 V transportu klikni na **Klik**, **Rytmus** nebo **Bez kliku**, pokud chceš vodítko jedním stiskem zapnout nebo vypnout. Chceš-li změnit jeho druh, hlasitost nebo zvuk, otevři **Metronom** z lišty nebo klikni na BPM ve skladbě. Tempo můžeš naťukat osmi stisky mezerníku a vyzkoušet tlačítkem **Přehrát**. Volba **Použít ve skladbě** uloží nastavení a vrátí tě na stejný takt. Odpočet se nastavuje zvlášť. Pokud se uložení nezdaří, Metronom zůstane otevřený. Po uvolnění místa nebo obnovení přístupu ke složce stiskni **Použít ve skladbě** ještě jednou.
 
@@ -212,3 +216,5 @@ Při zpoždění do 10 ms má být hodnocení alespoň 4. Z vyhovujících výsl
 ## Licence a sestavení pro vývojáře
 
 C++20, CMake 3.25 nebo novější, JUCE 9.0.5 a Catch2 v3. Při vývoji se závislosti stáhnou při konfiguraci. Sestavení a spuštění zkoušek přesně popisuje [workflow](.github/workflows/ci.yml). Licence projektu je [AGPLv3](LICENSE). Písma pocházejí z vydání [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) a [JetBrains Mono 2.304](https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304). Obě licence OFL jsou ve [složce písem](assets/fonts).
+
+Změnu rychlosti a výšky tónu zajišťují [Signalsmith Stretch 1.4.0](https://github.com/Signalsmith-Audio/signalsmith-stretch) a [Signalsmith Linear 0.6.4](https://github.com/Signalsmith-Audio/linear). Hostování VST3 používá SDK přibalené k JUCE. Licence MIT najdeš v balíčku aplikace. Testy nových funkcí lze vybrat filtrem `[creative]`. Pro zkoušku hostování nastav `ROCKER_GAIN_VST3` na absolutní cestu k sestavenému příkladu JUCE GainPluginDemo s výchozím zesílením 0,5.

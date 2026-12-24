@@ -59,6 +59,8 @@ void Studio::navigation(Rect bounds) {
          [mode] { mode(2); }, workspace || (hasSong && canLeave), "2", s::railModeHeight);
     item(cs::mixMode, cs::navMix, Icon::mixMode, workspace && view.mixing,
          [mode] { mode(3); }, workspace || (hasSong && canLeave), "3", s::railModeHeight);
+    item(String(u8"Nástroje"), String(u8"Nástroje"), Icon::tools, page == Page::tools,
+         [this] { show(Page::tools); }, canLeave);
     rail = rail.withTop(rail.getBottom() - 4 * (s::railItemHeight + s::grid));
     appearanceSelector.setBounds(rail.removeFromTop(s::railItemHeight));
     rail.removeFromTop(s::grid);
@@ -238,6 +240,12 @@ void Studio::paintTransport(Graphics& g) {
     g.setColour(skin.colour(s::chalk));
     g.drawText(limit(skin.font(s::caption, false, true), value, names.getWidth()), names,
                Justification::centredLeft);
+    if (auto it = song.cues.find(int(beat / song.grid.beats)); it != song.cues.end()) {
+        g.setColour(skin.colour(s::guitar));
+        g.setFont(skin.font(s::body, false, true));
+        g.drawFittedText(it->second.chord + "  " + it->second.lyric, cueBounds,
+                         Justification::centred, 2);
+    }
     if (recordingNow)
         if (auto loop = performance->loopSpan()) {
             const auto pass = 1 + std::max<Frame>(0, performance->cursor.load() - loop->from) / loop->length();

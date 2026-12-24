@@ -5,7 +5,7 @@ namespace rocker {
 enum class Icon {
     none, home, ideas, playMode, editMode, mixMode, metronome, tuner, device,
     play, stop, start, distant, hideInspector, showInspector, minus, plus,
-    ok, up, down, exportMix
+    ok, up, down, exportMix, tools
 };
 
 void paintIcon(juce::Graphics&, Icon, juce::Colour, juce::Rectangle<float>);

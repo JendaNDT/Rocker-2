@@ -137,6 +137,7 @@ class Performance {
     void configureClick(int level, int sound) noexcept;
     void setClickEnabled(bool enabled) noexcept { clickEnabled.store(enabled, std::memory_order_relaxed); }
     BeatGrid grid;
+    bool gapClick = false;
     Playback playback;
     Frame start, end, clock;
     bool recording, syncPulse = false;

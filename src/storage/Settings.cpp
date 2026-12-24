@@ -63,6 +63,9 @@ Settings Settings::load(const juce::File& file) {
         for (auto& e : obj->getProperties())
             if (e.value.isInt())
                 result.midiCorrections[e.name.toString()] = juce::jlimit(-48000, 48000, int(e.value));
+    result.backupFolder = string("backupFolder");
+    result.backupMinutes = integer("backupMinutes", 0, 0, 1440);
+    result.markerKey = integer("markerKey", 0, 0, 0x7fffffff);
     result.pedalKey = integer("pedal", 0, 0, 0x7fffffff);
     result.appearance = static_cast<Appearance>(integer("appearance", 0, 0, static_cast<int>(Appearance::dark)));
     result.clickVolume = integer("clickVolume", 100, 0, 100);
@@ -158,6 +161,9 @@ bool Settings::save(const juce::File& file) const {
     object->setProperty("midiCorrections", juce::var(corrections));
     for (auto& [key, value] : midiCorrections)
         corrections->setProperty(key, value);
+    object->setProperty("backupFolder", backupFolder);
+    object->setProperty("backupMinutes", backupMinutes);
+    object->setProperty("markerKey", markerKey);
     object->setProperty("pedal", pedalKey);
     object->setProperty("clickVolume", clickVolume);
     object->setProperty("clickSound", clickSound);

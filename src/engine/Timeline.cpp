@@ -795,7 +795,8 @@ void Performance::process(const float* const* in, int ni, float* const* out, int
             if (syncPulse && now < Frame(grid.rate) * 600 && no > 0 && out[0])
                 out[0][i] += 0.125f;
             accent = beatIndex % grid.beats == 0;
-            clickAge = ((click && !guide) || now < start) ? 0 : -1;
+            const bool gap = gapClick && (beatIndex / grid.beats) % 6 >= 4;
+            clickAge = ((click && !guide && !gap) || now < start) ? 0 : -1;
             ++beatIndex;
             if (now < start && beatIndex <= 0) {
                 nextBeat = start + grid.beat(beatIndex);

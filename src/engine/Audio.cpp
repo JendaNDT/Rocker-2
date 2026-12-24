@@ -12,6 +12,26 @@ static_assert(std::atomic<float>::is_always_lock_free && std::atomic<int>::is_al
 float decibels(float value) noexcept {
     return value > 0 ? 20.0f * std::log10(value) : -std::numeric_limits<float>::infinity();
 }
+void Audition::play(float* const* out, int channels, int frames) noexcept {
+    const bool paired = b.getNumSamples() == a.getNumSamples();
+    const float target = paired && useB.load() ? 1.f : 0.f;
+    for (int i = 0; i < frames; ++i) {
+        blend += std::clamp(target - blend, -1.f / 128, 1.f / 128);
+        for (int c = 0; c < std::min(2, channels); ++c)
+            if (out[c]) {
+                const auto x = a.getSample(c, cursor);
+                out[c][i] += paired ? x + blend * (b.getSample(c, cursor) - x) : x;
+            }
+        if (++cursor == a.getNumSamples())
+            cursor = 0;
+    }
+}
+void Audio::audition(Audition* next) {
+    preview.store(nullptr);
+    while (readingPreview.load())
+        std::this_thread::yield();
+    preview.store(next);
+}
 void Audio::prepare(int inputs, int sampleRate) {
     count = inputs;
     rate = sampleRate;
@@ -107,6 +127,10 @@ void Audio::process(const float* const* inputs, int inputCount, float* const* ou
     live.render(inputs, inputCount, outputs, outputCount, frames);
     timeline.process(inputs, inputCount, outputs, outputCount, frames, hits, drums.position,
                      drums.overflow.exchange(false));
+    readingPreview.store(true);
+    if (auto* p = preview.load())
+        p->play(outputs, outputCount, frames);
+    readingPreview.store(false);
     drums.render(outputs, outputCount, frames, hits);
     if (frames > 0) {
         const auto elapsed =
