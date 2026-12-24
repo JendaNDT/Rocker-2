@@ -174,30 +174,21 @@ void Studio::drawSections(Graphics& g) {
         if (box.isEmpty())
             return;
         auto ink = sectionInk(palette(colour));
-        auto tape = box.toFloat();
-        Path p;
-        p.startNewSubPath(tape.getX(), tape.getY());
-        p.lineTo(tape.getRight(), tape.getY());
-        p.lineTo(tape.getRight(), tape.getBottom() - s::tapeCut);
-        p.lineTo(tape.getRight() - s::tapeCut, tape.getBottom());
-        p.lineTo(tape.getX(), tape.getBottom());
-        p.closeSubPath();
+        g.setColour(skin.colour(ink).withAlpha(selectedOccurrence == i ? .28f : .14f));
+        g.fillRect(box);
         g.setColour(skin.colour(ink));
-        g.fillPath(p);
-        if (selectedOccurrence == i) {
-            g.setColour(skin.colour(s::selection));
-            g.strokePath(p, PathStrokeType(s::stroke));
-        }
-        g.setColour(skin.colour(s::background));
+        g.fillRect(box.withWidth(s::stroke));
+        if (selectedOccurrence == i)
+            g.drawRect(box, s::stroke);
         g.setFont(skin.font(s::body, false, true));
         if (linked && box.getWidth() > s::icon + s::gap) {
             auto badge = box.removeFromRight(s::icon + s::grid)
                              .withSizeKeepingCentre(s::icon, s::icon)
                              .reduced(s::grid);
             g.drawRect(badge.translated(-s::grid / 2, -s::grid / 2), s::stroke);
-            g.setColour(skin.colour(ink));
-            g.fillRect(badge.translated(s::grid / 2, s::grid / 2));
             g.setColour(skin.colour(s::background));
+            g.fillRect(badge.translated(s::grid / 2, s::grid / 2));
+            g.setColour(skin.colour(ink));
             g.drawRect(badge.translated(s::grid / 2, s::grid / 2), s::stroke);
         }
         String duration = String(length) + (length < full ? cs::outOf + String(full) : String{});
@@ -233,8 +224,18 @@ void Studio::drawSections(Graphics& g) {
                        (float)stripe.getY(), s::hairline);
     }
     if (dragged && (drag == Drag::tapeEdge || drag == Drag::tapeMove)) {
-        g.setColour(skin.colour(s::chalk));
-        g.fillRect(pixelAt(song.barFrame(targetBar)), axis.getY(), s::stroke, axis.getHeight());
+        int bar = targetBar;
+        if (drag == Drag::tapeMove) {
+            const int at = sectionInsertion();
+            bar = at == 0 ? 0 : at >= int(song.order.size()) ? song.bars : song.startBar(at);
+        }
+        const int x = pixelAt(song.barFrame(bar));
+        g.setColour(skin.colour(copyingSection ? s::ready : s::chalk));
+        g.fillRect(x - 1, axis.getY(), s::stroke, axis.getHeight());
+        Path marker;
+        const float y = float(axis.getY());
+        marker.addTriangle(float(x - 6), y, float(x + 6), y, float(x), y + 8);
+        g.fillPath(marker);
     }
 }
 void Studio::sectionDown(const MouseEvent& e) {

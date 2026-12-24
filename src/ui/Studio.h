@@ -37,7 +37,7 @@ enum class Page {
 enum ButtonStyle {
     plain, primary, recording, newSong, clipButton, tunerButton, selected,
     railIdle, railCurrent, roundIdle, roundPlay, roundRecord, roundRecording, pillOff, pillOn,
-    armActive, muteActive, soloActive
+    armActive, muteActive, soloActive, transportPlay, transportRecord, trackTitle, soundLink
 };
 class Theme final : public juce::LookAndFeel_V4 {
   public:
@@ -76,6 +76,8 @@ class Studio final : public juce::Component,
     bool keyPressed(const juce::KeyPress&) override;
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
+    std::function<void()> scaleChanged;
+    int scalePercent() const { return Settings::scales[settings.interfaceScale]; }
     Page currentPage() const { return page; }
     juce::StringArray layoutErrors() const;
     const juce::String& statusText() const { return message; }
@@ -225,6 +227,14 @@ class Studio final : public juce::Component,
     std::vector<std::pair<Rect, style::Ink>> homePreview;
     int recentOffset = 0;
     void navigation(Rect);
+    void workspaceModes(Rect);
+    void scaleSelector(Rect);
+    bool focusedRecording() const;
+    style::Ink trackInk(int) const;
+    Icon trackIcon(int) const;
+    Reading trackSignal(const Track&) const;
+    Rect signalBounds;
+    void paintSignal(juce::Graphics&);
     void paintWorkspace(juce::Graphics&);
     void projectTransport(Rect);
     void paintTransport(juce::Graphics&);
@@ -394,6 +404,10 @@ class Studio final : public juce::Component,
     bool browsingVersions = false;
     Frame anchorBar = 0;
     enum class Drag { none, move, left, right, bars, takeLeft, takeRight, tapeEdge, tapeMove };
+    bool canDropClip() const;
+    int dropTrack = -1;
+    bool copyClip = false;
+    int sectionInsertion() const;
     Drag drag = Drag::none;
     Frame grabOffset = 0, dragTarget = 0;
     juce::Point<int> pointer;

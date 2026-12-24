@@ -14,9 +14,11 @@ Na levé liště nad Metronomem otevři **Vzhled**. Výchozí volba **Podle syst
 
 Vzhled můžeš přepnout uprostřed přehrávání nebo nahrávání. Tlačítka najdeš na stejném místě a záznam v obou režimech poznáš podle červeného označení. Číslo verze najdeš také ve vlastnostech aplikace. Balík pro Mac vyžaduje **macOS 26.0 nebo novější** a obsahuje aplikaci pro Apple Silicon i Intel. [Sestavení na GitHubu](https://github.com/JendaNDT/Rocker-2/actions/workflows/ci.yml?query=branch%3Amain) · [Postup společných ručních zkoušek](docs/PREDANI.md#3-ruční-zkoušky)
 
-## Rozložení 1b
+## Práce ve skladbě
 
-Na levé liště jsou **Úvod**, **Nápady**, režimy **Hraj / Stříhej / Míchej**, **Nástroje**, **Metronom**, **Ladička** a **Zapojení**. Ve skladbě jsou přehrávání a nahrávání dole. U každé stopy ji můžeš připravit, ztlumit nebo pustit sólo. Pravý panel se mění podle režimu. V Míchej ho můžeš sbalit tlačítkem v záhlaví, aby časová osa měla víc místa. [Plán redesignu](docs/07_PLAN_REDESIGNU_1B.md)
+Nahoře přepínáš **Hraj**, **Stříhej** a **Míchej** klávesami **1**, **2** a **3**. Dole jsou vždy na stejném místě **Přehrát** a **Nahrát**. Po zastavení záznamu si můžeš pokus hned poslechnout (**F5**) nebo nahrát další (**F6**). Vpravo najdeš nastavení podle vybrané stopy a režimu. Další nástroje, ladička, metronom a zapojení zůstávají na levé liště.
+
+**Měřítko** na úvodu i ve skladbě přizpůsobí velikost ovládání. Volba **Auto** zmenší rozhraní tak, aby se vešlo i do okna 960 × 540. Při ruční volbě 80 až 150 % se podle potřeby objeví posuvníky. **Pokročilé** vymění tipy za informace o zvukovce a v režimu Hraj zpřístupní podrobné ovládání zapnutého aparátu. [Nahrávání, soustředění a přesouvání klipů](docs/09_TVURCI_NASTROJE.md)
 
 V transportu klikni na **Klik**, **Rytmus** nebo **Bez kliku**, pokud chceš vodítko jedním stiskem zapnout nebo vypnout. Chceš-li změnit jeho druh, hlasitost nebo zvuk, otevři **Metronom** z lišty nebo klikni na BPM ve skladbě. Tempo můžeš naťukat osmi stisky mezerníku a vyzkoušet tlačítkem **Přehrát**. Volba **Použít ve skladbě** uloží nastavení a vrátí tě na stejný takt. Odpočet se nastavuje zvlášť. Pokud se uložení nezdaří, Metronom zůstane otevřený. Po uvolnění místa nebo obnovení přístupu ke složce stiskni **Použít ve skladbě** ještě jednou.
 
@@ -76,6 +78,10 @@ Chceš-li zahrát stejný riff několikrát, přepni na **Stříhej**, vyber sto
 - **Celá píseň**. Zachyť nápad, vytvoř skladbu, nahraj bicí a kytaru, oprav jeden takt, zopakuj refrén a pošli výsledný mix. Poznamenej si první místo, kde sis nebyl jistý ovládáním. Na další den si ověř návrat ke stejnému taktu a mixu.
 - **Přenos**. Zabal skladbu a otevři kopii na druhém počítači. Do původní složky můžeš dál nahrávat.
 - **Volitelně**. Zkus notebook bez externí zvukovky. Pokud máš modul MIDI, vyzkoušej naučení padů, stereo odposlech a změnu sady. [Úplný plán ručních zkoušek a měření](docs/03_ZKOUSKY_NA_WINDOWS.md)
+
+## Fungují i MIDI klávesy?
+
+Ano, jako ovladač bicích. V **Zapojení → Vstupy → Bicí (MIDI)** vyber klávesy a přes **Naučit pady** přiřaď klávesy jednotlivým bubnům. Rocker zaznamenává okamžik a sílu úderu. Délku tónu a sustain pedál nezaznamenává. Pro melodii nebo akordy můžeš připojit zvukový výstup kláves do zvukové karty a nahrát zvuk do běžné zvukové stopy.
 
 ## Jak nahrát elektronické bicí přes MIDI
 
