@@ -47,7 +47,7 @@ bool CaptureQueue::drain(AudioFormatWriter& writer, int rate) {
     }
     return true;
 }
-bool AudioLibrary::load(const Song& s, const File& dir) {
+bool AudioLibrary::load(const Song& s, const File& dir, bool renderMissingKeys) {
     bool ok = true;
     std::map<String, std::set<String>> keyboardClips;
     auto collect = [&](const std::vector<Clip>& clips) {
@@ -72,6 +72,8 @@ bool AudioLibrary::load(const Song& s, const File& dir) {
                         data[a.id] = data.at(key);
                         continue;
                     }
+                    if (!renderMissingKeys && t.keys.module.isEmpty())
+                        continue;
                     auto wave = std::make_shared<MappedWave>();
                     wave->preview = std::make_unique<TemporaryFile>(".wav");
                     if (!renderKeys(source, wave->preview->getFile(), t.keys, s.grid.rate, a.length,
@@ -156,6 +158,23 @@ bool AudioLibrary::load(const Song& s, const File& dir) {
     });
     return ok;
 }
+Song pendingKeys(const Song& source, const AudioLibrary& ready) {
+    auto job = source;
+    std::erase_if(job.tracks, [](const Track& t) { return t.kind != "keys" || t.keys.module.isNotEmpty(); });
+    std::set<String> missing;
+    auto collect = [&](const std::vector<Clip>& clips) {
+        for (const auto& clip : clips)
+            for (const auto& track : job.tracks)
+                if (track.id == clip.track && !ready.data.contains(keyboardWaveKey(clip.asset, track.keys)))
+                    missing.insert(clip.asset);
+    };
+    collect(job.clips);
+    for (const auto& group : job.groups)
+        for (const auto& attempt : group.attempts)
+            collect(attempt.clips);
+    std::erase_if(job.assets, [&](const Asset& a) { return !a.keyboard || !missing.contains(a.id); });
+    return job;
+}
 void Playback::updateMix(const Song& s) {
     const bool solo = std::any_of(s.tracks.begin(), s.tracks.end(), [](auto& t) { return t.solo; });
     master.store(Decibels::decibelsToGain(s.masterDb, -96.f));
@@ -220,8 +239,28 @@ Playback::Playback(const Song& s, const AudioLibrary& lib) {
             overlay.wholeTake = group.retakeFamily.isNotEmpty();
             overlay.from = group.from;
             overlay.to = group.to;
-            for (const auto& attempt : group.attempts)
-                addClips(attempt.clips, overlay.variants.emplace_back());
+            for (const auto& attempt : group.attempts) {
+                auto& variant = overlay.variants.emplace_back();
+                addClips(attempt.clips, variant);
+                // A shorter take continues with the older material. Soften that joint.
+                for (auto& left : variant)
+                    for (auto& right : variant)
+                        if (left.at + left.length == right.at &&
+                            (left.wave != right.wave || left.offset + left.length != right.offset))
+                            left.fadeOut = right.fadeIn = strip.fade / 2;
+            }
+            if (overlay.wholeTake) {
+                auto crosses = [&](Frame edge) {
+                    return std::any_of(strip.clips.begin(), strip.clips.end(), [&](const PlaybackClip& c) {
+                               return c.at < edge && c.at + c.length > edge;
+                           }) ||
+                           std::any_of(strip.groups.begin(), strip.groups.end() - 1, [&](const auto& g) {
+                               return g->from < edge && g->to > edge;
+                           });
+                };
+                overlay.blendStart = crosses(group.from);
+                overlay.blendEnd = crosses(group.to);
+            }
             overlay.weights.resize(overlay.variants.size());
             overlay.active.store(group.active);
         }
@@ -299,6 +338,16 @@ void Playback::Strip::read(const std::vector<PlaybackClip>& material, float (&bl
         for (int ch = 0; ch < channels; ++ch) {
             auto* dest = block[ch] + (first - at);
             auto* input = source[std::min(ch, int(reader.numChannels) - 1)];
+            if (clip.fadeIn || clip.fadeOut) {
+                for (int i = 0; i < n; ++i) {
+                    const Frame inside = first + i - clip.at, left = clip.length - 1 - inside;
+                    float gain = clip.fadeIn && inside < clip.fadeIn ? float(inside) / clip.fadeIn : 1.f;
+                    if (clip.fadeOut && left < clip.fadeOut)
+                        gain = std::min(gain, float(left) / clip.fadeOut);
+                    dest[i] += input[i] * gain;
+                }
+                continue;
+            }
             for (int i = 0; i < n; ++i)
                 dest[i] += input[i];
         }
@@ -368,11 +417,17 @@ void Playback::Strip::process(float* const* out, int outputs, int size, Frame at
                 for (int i = 0; i < count; ++i) {
                     float blend = i < group->remaining ? oldWeight + i * step : wanted;
                     const Frame frame = position + i;
-                    const float edge = group->wholeTake ? float(frame >= group->from && frame < group->to)
-                                                        : envelope(frame, group->from, group->to, fade);
-                    float weight = blend * edge;
+                    float edge = group->wholeTake ? float(frame >= group->from && frame < group->to)
+                                                  : envelope(frame, group->from, group->to, fade);
+                    if (group->blendEnd && edge > 0)
+                        edge = std::min(1.f, float(group->to - 1 - frame) / fade);
+                    const float weight = blend * edge;
+                    // The first attack of the new take stays whole. Only the older material fades.
+                    const float below = group->blendStart
+                                            ? weight * std::min(1.f, float(frame - group->from) / fade)
+                                            : weight;
                     for (int ch = 0; ch < channels; ++ch)
-                        block[ch][i] += weight * (take[ch][i] - original[ch][i]);
+                        block[ch][i] += weight * take[ch][i] - below * original[ch][i];
                 }
                 group->weights[variant] = count < group->remaining ? oldWeight + count * step : wanted;
             }
@@ -1050,8 +1105,9 @@ bool recoverTake(Song& song, const File& dir, const File& journal) {
                                  journal.getFileNameWithoutExtension()))
                 return false;
         } else if (to <= from) {
-            next.clips.push_back(std::move(pass));
-            next.commitClips();
+            if (!next.addRecording(std::move(pass), at, record.getProperty("vznik", 0),
+                                   journal.getFileNameWithoutExtension(), song))
+                return false;
         } else {
             // An interrupted pass remains recoverable without replacing an incomplete bar.
             bool partial = pass.position + pass.length < to;

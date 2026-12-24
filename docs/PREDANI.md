@@ -2,6 +2,8 @@
 
 ## 1. Hotovo
 
+Nad [PR č. 31](https://github.com/JendaNDT/Rocker-2/pull/31) navazuje oprava devíti chyb z kontroly aplikace. Přehled nového chování a zkoušek je ve [stavu](STAV.md#oprava-devíti-chyb-z-kontroly-aplikace), důvody v [rozhodnutích](ROZHODNUTI.md#oprava-devíti-chyb).
+
 V sestavení 1.2.0 otevři vlevo **Vzhled** a vyber **Podle systému**, **Světlý** nebo **Tmavý**. Volba se ukládá pro celý počítačový účet a platí pro všechny skladby. Snímky stejného pokusu mají v balíku názvy začínající na 49 a 50. [Sestavení a snímky](https://github.com/JendaNDT/Rocker-2/actions/workflows/ci.yml?query=branch%3Avzhled-svetly-tmavy)
 
 Při výběru pokusu Rocker potvrdí uložení až po zápisu na disk. Pokud selže zápis tempa, Metronom zůstane otevřený. Pokud se tempo uložilo a selhal až zápis voleb kliku, hláška to rozliší. Po odstranění příčiny stačí znovu stisknout stejné tlačítko. Sestavení 1.1.0 pro Mac vyžaduje macOS 26.0 nebo novější. [Opravy ukládání a ověření balíků](https://github.com/JendaNDT/Rocker-2/pull/25)
@@ -27,7 +29,9 @@ Vyzkoušet skutečnou zvukovku, celou píseň, poslech exportu a znovuotevření
 3. V režimu Stříhej označ takty. Zkus je nahrát dokola pětkrát a vyber pokus pomocí Tab. Poznamenej, jak zní návrat na začátek smyčky.
 4. Přidej bicí, podle potřeby baskytaru nebo zpěv. Zkus přehození předvoleb a dokonči celou píseň. V Míchej sbal pravý panel a porovnej šířku osy. Přehraj vývoz pro telefon a zkus vložit samostatné stopy do jiného studia.
 5. Další den stejnou píseň otevři a zkontroluj návrat k posledním změnám. Uveď sestavu a případné rozdíly mezi Windows a Macem. [Základní návod](../README.md#co-vyzkoušet-po-vydání)
-6. Zvol v Rockeru **Podle systému**. Přepni vzhled ve Windows nebo macOS a sleduj změnu na otevřené skladbě. Pak vyber opačný vzhled přímo v Rockeru, zavři jej a znovu otevři. Zkontroluj také čitelnost tlačítka záznamu a přebuzení při běžném světle v místnosti.
+6. Nahraj na jednu stopu dvakrát stejné místo tlačítkem Nahrát. Má znít jen druhá nahrávka a ve Stříhej jdou přepnout obě. Pak nahraj kytaru přes skladbu s opakovaným refrénem a poslechni přechody mezi díly.
+7. V Míchej zkus jezdec hlasitosti i s klávesou Shift. Přidej a smaž stopu a vrať ji přes Ctrl+Z.
+8. Zvol v Rockeru **Podle systému**. Přepni vzhled ve Windows nebo macOS a sleduj změnu na otevřené skladbě. Pak vyber opačný vzhled přímo v Rockeru, zavři jej a znovu otevři. Zkontroluj také čitelnost tlačítka záznamu a přebuzení při běžném světle v místnosti.
 
 ## 4. Rozhodnutí
 

@@ -92,6 +92,11 @@ void Studio::rememberTake(const Performance& p, size_t firstAsset) {
             if (!take.assets.contains(clip.asset))
                 continue;
             take.attempts[group.id] = active.id;
+            if (!take.selection.valid() && group.retakeFamily.isNotEmpty()) {
+                // The next attempt continues the list this recording has just joined.
+                take.family = group.retakeFamily;
+                take.previousEnd = std::max(take.previousEnd, group.to);
+            }
             take.number = std::max(take.number, group.active + (take.loop ? 0 : 1));
             include(clip, std::max(group.from, clip.position),
                     std::min(group.to, clip.position + clip.length));
@@ -99,7 +104,8 @@ void Studio::rememberTake(const Performance& p, size_t firstAsset) {
     }
     if (!take.audio.valid())
         return;
-    take.previousEnd = std::max(take.audio.to, p.previousTakeEnd);
+    const bool joined = take.previousEnd > 0;
+    take.previousEnd = std::max({take.previousEnd, take.audio.to, p.previousTakeEnd});
     StringArray names;
     for (const auto& t : song.tracks)
         if (take.tracks.contains(t.id))
@@ -107,7 +113,7 @@ void Studio::rememberTake(const Performance& p, size_t firstAsset) {
     take.confirmation = names.joinIntoString(", ") + cs::divider + cs::attemptLabel + " " +
                         String(take.number) + cs::divider + cs::savedTakeLabel;
     status(take.confirmation);
-    if (p.retakeFamily.isNotEmpty())
+    if (p.retakeFamily.isNotEmpty() || joined)
         pick({take.start, take.previousEnd});
     savedTake = std::move(take);
 }

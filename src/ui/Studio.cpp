@@ -49,6 +49,16 @@ class Action final : public Button {
             area.removeFromRight(s::keyWidth);
         return area;
     }
+    // The drawing below reserves space for an icon and a toggle light beside the title.
+    bool fits() const {
+        if (isRound())
+            return true;
+        const bool beside = !isRail() && icon != Icon::none && shownTitle() != " ";
+        const bool transport = mode == transportPlay || mode == transportRecord;
+        const int reserved = (transport ? s::icon : beside ? s::icon + s::gap : 0) +
+                             (mode == pillOn || mode == pillOff ? s::inset : 0);
+        return width(titleFont(), shownTitle()) + reserved <= titleArea().getWidth();
+    }
     Font titleFont() const {
         if (isRail())
             return skin.font(s::railLabel, false, true);
@@ -461,6 +471,8 @@ Studio::~Studio() {
     Desktop::getInstance().removeDarkModeSettingListener(this);
     if (fileTask.valid())
         fileTask.wait();
+    if (preparingKeys.valid())
+        preparingKeys.wait();
     devices.midiChanged = {};
     stopTimer();
     stopMetronome();
@@ -581,6 +593,7 @@ void Studio::finish() {
 }
 void Studio::show(Page value) {
     waiting.reset();
+    confirmTrackRemoval = false;
     learnMarker = false;
     stopAudition();
     if (value == Page::tools) {
@@ -711,7 +724,7 @@ void Studio::paint(Graphics& g) {
     }
     if (roll)
         paintRoll(g);
-    else if (page == Page::project)
+    else if (page == Page::project && !busy())
         paintProject(g);
     if (page == Page::metronome)
         paintMetronome(g);
@@ -832,32 +845,32 @@ void Studio::rebuild() {
     appearanceSelector.setVisible(page != Page::project || !view.distant);
     if (appearanceSelector.isVisible())
         navigation(workspace.removeFromLeft(s::railWidth));
-    if (page == Page::tools && !fileTask.valid()) {
+    if (page == Page::tools && !busy()) {
         toolsPage(workspace);
         repaint();
         return;
     }
-    if (page == Page::metronome && !fileTask.valid()) {
+    if (page == Page::metronome && !busy()) {
         metronomePage(workspace);
         repaint();
         return;
     }
-    if (page == Page::tuner && !fileTask.valid()) {
+    if (page == Page::tuner && !busy()) {
         tunerPanel(workspace);
         repaint();
         return;
     }
-    if (page >= Page::device && page <= Page::inputs && !fileTask.valid()) {
+    if (page >= Page::device && page <= Page::inputs && !busy()) {
         makeWizard(workspace);
         repaint();
         return;
     }
-    if (page == Page::home && !fileTask.valid()) {
+    if (page == Page::home && !busy()) {
         makeHome(workspace);
         repaint();
         return;
     }
-    if (page == Page::project && !view.distant && !fileTask.valid()) {
+    if (page == Page::project && !view.distant && !busy()) {
         projectPage(workspace);
         repaint();
         return;
@@ -879,8 +892,8 @@ void Studio::rebuild() {
         repaint();
         return;
     }
-    if (fileTask.valid()) {
-        text(cs::workingFiles, area, s::heading);
+    if (busy()) {
+        text(preparingKeys.valid() ? cs::preparingKeys : cs::workingFiles, area, s::heading);
         repaint();
         return;
     }
@@ -935,13 +948,13 @@ void Studio::makeHome(Rect area) {
     button(cs::song, commands.removeFromLeft((commands.getWidth() - s::grid) / 2),
            [this] { newProject(); }, plain, "N");
     commands.removeFromLeft(s::grid);
-    button(cs::openPackage, commands, [this] { choosePack(true); })->setEnabled(!fileTask.valid());
+    button(cs::openPackage, commands, [this] { choosePack(true); })->setEnabled(!busy());
     button(cs::livePage, actions(s::button), [this] { show(Page::live); }, plain, {}, Icon::none,
            cs::playWithoutSong);
     panels.push_back(right);
     auto ideaCard = right.reduced(s::inset);
     auto ideasTitle = ideaCard.removeFromTop(s::button);
-    text(cs::ideas.toUpperCase(), ideasTitle.removeFromLeft(s::levelWidth), s::section,
+    text(cs::capitals(cs::ideas), ideasTitle.removeFromLeft(s::levelWidth), s::section,
          s::navigationInk, false, true);
     button(cs::library, ideasTitle, [this] { show(Page::ideas); });
     ideaCard.removeFromTop(s::gap);
@@ -975,7 +988,7 @@ void Studio::makeHome(Rect area) {
     auto resume = area.removeFromTop(s::resumeHeight);
     panels.push_back(resume);
     resume.reduce(s::inset, s::inset);
-    text(cs::resume.toUpperCase(), resume.removeFromTop(s::button), s::section,
+    text(cs::capitals(cs::resume), resume.removeFromTop(s::button), s::section,
          s::navigationInk, false, true);
     auto resumeTitle = resume.removeFromTop(s::transport);
     const File target = recent.isEmpty() ? File{} : recent.getFirst();
@@ -1035,7 +1048,7 @@ void Studio::makeHome(Rect area) {
                                       s::stroke, strip.getHeight() + waves.getHeight()), s::playhead);
     }
     area.removeFromTop(s::inset);
-    text(cs::recentSongs.toUpperCase(), area.removeFromTop(s::button), s::section, s::navigationInk,
+    text(cs::capitals(cs::recentSongs), area.removeFromTop(s::button), s::section, s::navigationInk,
          false, true);
     if (recent.isEmpty()) {
         text(cs::emptySongs, area.removeFromTop(s::button), s::body, s::muted);
@@ -1084,7 +1097,7 @@ void Studio::makeWizard(Rect area) {
         summary.removeFromTop(s::inspectorGap);
         return bounds;
     };
-    text(cs::setupSummary.toUpperCase(), panelRow(), s::section, s::navigationInk, false, true);
+    text(cs::capitals(cs::setupSummary), panelRow(), s::section, s::navigationInk, false, true);
     auto item = [&](const String& title, const String& label, bool on) {
         text(title, panelRow(s::caption + s::grid), s::caption, s::muted);
         auto bounds = panelRow();
@@ -1355,7 +1368,7 @@ bool Studio::keyPressed(const KeyPress& key) {
             rollUndo();
         return true;
     }
-    if (fileTask.valid())
+    if (busy())
         return true;
     const int code = key.getKeyCode();
     if (page == Page::tools && learnMarker) {
@@ -1599,7 +1612,7 @@ StringArray Studio::layoutErrors() const {
             errors.add(l.value);
     for (auto* c : controls) {
         if (auto* a = dynamic_cast<Action*>(c))
-            if ((!a->isRound() && width(a->titleFont(), a->shownTitle()) > a->titleArea().getWidth()) ||
+            if (!a->fits() ||
                 a->titleFont().getHeight() > a->getHeight() ||
                 !getLocalBounds().contains(a->getBounds()))
                 errors.add(a->getName());

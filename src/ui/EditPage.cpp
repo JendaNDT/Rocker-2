@@ -184,6 +184,7 @@ void Studio::undo(bool forward) {
     auto action = history.step(song, forward);
     if (action.isEmpty())
         return;
+    lanes.clear(); // The restored song can have fewer tracks than the last layout.
     savedTake.reset();
     preview = -1;
     previewGroup.clear();
@@ -194,7 +195,7 @@ void Studio::undo(bool forward) {
     soundDeckOpen = namingPreset = false;
     projectMonitor = 0;
     configureSongMonitor();
-    const bool complete = library.load(song, projectDir);
+    const bool complete = loadAudio(library, song);
     saveView();
     status(complete ? (forward ? cs::redo : cs::undo) + " · " + action : cs::partialProject);
     saveSong();
@@ -217,7 +218,10 @@ void Studio::restoreVersion() {
     bool bad = false;
     auto restored = Song::parse(JSON::parse(versions[versionIndex]), bad);
     AudioLibrary checked;
-    if (!restored || bad || !checked.load(*restored, projectDir)) {
+    for (const auto& [key, wave] : library.data)
+        if (key.contains("#keys/"))
+            checked.data[key] = wave;
+    if (!restored || bad || !loadAudio(checked, *restored)) {
         status(cs::versionError);
         return;
     }
@@ -290,6 +294,7 @@ void Studio::selectKitAttempt(Playback& playback, const TakeGroup& group, int in
         if (g.sameSession(group))
             playback.selectAttempt(g.id, g.correspondingAttempt(group, index));
         else if (g.from == group.from && g.to == group.to && song.linkedTrack(g.track, group.track) &&
+                 (g.id == group.id || g.track != group.track) &&
                  g.attempts.size() == group.attempts.size())
             playback.selectAttempt(g.id, index);
     }
@@ -421,7 +426,7 @@ void Studio::editDeck(Rect area) {
         area.removeFromTop(s::inspectorGap);
         return part;
     };
-    text(cs::selectionTitle.toUpperCase(), row(), s::section, s::navigationInk, false, true);
+    text(cs::capitals(cs::selectionTitle), row(), s::section, s::navigationInk, false, true);
     if (span.valid() && !selectedTrack().isEmpty()) {
         const auto first = song.grid.beatAt(span.from) / song.grid.beats + 1;
         const auto last = song.grid.beatAt(span.to - 1) / song.grid.beats + 1;
@@ -615,32 +620,45 @@ void Studio::editMouseDown(const MouseEvent& e) {
                     configureSongMonitor();
                 }
                 auto track = selectedTrack();
-                for (const auto& group : song.groups)
-                    if (track == group.track && e.x >= pixelAt(group.from) - s::grid &&
-                        e.x <= pixelAt(group.to) + s::grid && pointer.y < lanes[i].getY() + s::button) {
-                        pick({group.from, group.to});
-                        if (e.mods.isPopupMenu()) {
-                            PopupMenu menu;
-                            menu.addItem(1, cs::discardAttempt, group.active != 0);
-                            Component::SafePointer<Studio> safe(this);
-                            menu.showMenuAsync(PopupMenu::Options{}.withTargetComponent(this),
-                                               [safe, id = group.id](int chosen) {
-                                                   if (!safe || chosen != 1)
-                                                       return;
-                                                   auto* current = safe->song.groupAt(
-                                                       safe->selectedTrack(), safe->selection().from,
-                                                       safe->selection().to);
-                                                   if (current && current->id == id)
-                                                       safe->discardAttempt();
-                                               });
-                        } else if (std::abs(e.x - pixelAt(group.from)) <= s::grid)
-                            drag = Drag::takeLeft;
-                        else if (std::abs(e.x - pixelAt(group.to)) <= s::grid)
-                            drag = Drag::takeRight;
-                        saveView();
-                        triggerAsyncUpdate();
-                        return;
-                    }
+                std::vector<TakeGroup> badges;
+                for (auto group = song.groups.rbegin(); group != song.groups.rend(); ++group)
+                    if (track == group->track && e.x >= pixelAt(group->from) - s::grid &&
+                        e.x <= pixelAt(group->to) + s::grid && pointer.y < lanes[i].getY() + s::button)
+                        badges.push_back(*group);
+                // The newest recording is on top. Clicking its badge again reaches the one below.
+                auto shown = std::find_if(badges.begin(), badges.end(), [&](const TakeGroup& g) {
+                    return g.from == view.selectionStart && g.to == view.selectionEnd;
+                });
+                if (shown != badges.end() && !e.mods.isPopupMenu()) {
+                    const bool edge = std::abs(e.x - pixelAt(shown->from)) <= s::grid ||
+                                      std::abs(e.x - pixelAt(shown->to)) <= s::grid;
+                    std::rotate(badges.begin(), edge ? shown : shown + 1, badges.end());
+                }
+                if (!badges.empty()) {
+                    const auto& group = badges.front();
+                    pick({group.from, group.to});
+                    if (e.mods.isPopupMenu()) {
+                        PopupMenu menu;
+                        menu.addItem(1, cs::discardAttempt, group.active != 0);
+                        Component::SafePointer<Studio> safe(this);
+                        menu.showMenuAsync(PopupMenu::Options{}.withTargetComponent(this),
+                                           [safe, id = group.id](int chosen) {
+                                               if (!safe || chosen != 1)
+                                                   return;
+                                               auto* current = safe->song.groupAt(safe->selectedTrack(),
+                                                                                  safe->selection().from,
+                                                                                  safe->selection().to);
+                                               if (current && current->id == id)
+                                                   safe->discardAttempt();
+                                           });
+                    } else if (std::abs(e.x - pixelAt(group.from)) <= s::grid)
+                        drag = Drag::takeLeft;
+                    else if (std::abs(e.x - pixelAt(group.to)) <= s::grid)
+                        drag = Drag::takeRight;
+                    saveView();
+                    triggerAsyncUpdate();
+                    return;
+                }
                 auto it = std::find_if(song.clips.rbegin(), song.clips.rend(), [&](const Clip& c) {
                     if (c.track != track)
                         return false;
@@ -765,11 +783,15 @@ void Studio::mouseUp(const MouseEvent&) {
         if (auto* group = song.groupAt(selectedTrack(), selection().from, selection().to)) {
             const auto previousFrom = group->from, previousTo = group->to;
             Frame first = 0, last = std::numeric_limits<Frame>::max();
-            for (const auto& attempt : group->attempts)
+            for (const auto& attempt : group->attempts) {
+                Frame begin = std::numeric_limits<Frame>::max(), end = 0;
                 for (const auto& pass : attempt.clips) {
-                    first = std::max(first, pass.position);
-                    last = std::min(last, pass.position + pass.length);
+                    begin = std::min(begin, pass.position);
+                    end = std::max(end, pass.position + pass.length);
                 }
+                first = std::max(first, begin);
+                last = std::min(last, end);
+            }
             if (drag == Drag::takeLeft && first < group->to)
                 group->from = jlimit(first, group->to - 1, dragTarget);
             if (drag == Drag::takeRight && last > group->from)

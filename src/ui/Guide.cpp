@@ -1,4 +1,5 @@
 #include "Guide.h"
+#include "Strings.h"
 #include <RockerGuideData.h>
 
 namespace rocker {
@@ -9,9 +10,6 @@ constexpr int sidebar = 344, header = 72, footer = 68;
 String normalise(const String& text) {
     return text.toLowerCase().replaceCharacters(String(u8"áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ"),
                                                 "acdeeinorstuuyzacdeeinorstuuyz");
-}
-String heading(const String& text) {
-    return text.toUpperCase().replaceCharacters(String(u8"áčďéěíňóřšťúůýž"), String(u8"ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ"));
 }
 } // namespace
 
@@ -186,7 +184,7 @@ Guide::Guide(const Theme& theme)
         button->setName(String(u8"Kapitola ") + ch.title);
         button->onClick = [this, i] { select(i); };
         contents.addChildComponent(button);
-        auto* label = groups.add(new Label({}, heading(ch.section)));
+        auto* label = groups.add(new Label({}, cs::capitals(ch.section)));
         label->setFont(skin.font(12, false, true));
         contents.addChildComponent(label);
     }
@@ -406,7 +404,7 @@ void Guide::Article::layout(const Chapter& chapter, int width, int size) {
         block.area = {x, y, w, height};
         y += height + (tip ? 32 : 16);
     };
-    add(heading(chapter.section), 13, s::accent, true);
+    add(cs::capitals(chapter.section), 13, s::accent, true);
     add(chapter.title, size + 10, s::chalk, true);
     String accessible = chapter.title;
     for (auto line : chapter.paragraphs) {

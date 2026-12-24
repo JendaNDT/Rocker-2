@@ -22,7 +22,7 @@ void Studio::navigation(Rect bounds) {
     };
     const bool workspace = page == Page::project;
     const bool capturing = (performance && performance->recording) || bool(ideaRecording);
-    const bool canLeave = !capturing && !fileTask.valid() && !delivery.valid();
+    const bool canLeave = !capturing && !busy() && !delivery.valid();
     auto help = [this, &item] {
         item(String(u8"Nápověda"), String(u8"Nápověda"), Icon::help, false,
              [this] { openGuide(); }, true, "F1");
@@ -47,7 +47,7 @@ void Studio::navigation(Rect bounds) {
          [this] { show(Page::ideas); }, canLeave);
     if (!workspace) {
         auto label = rail.removeFromTop(s::caption + 2 * s::grid);
-        text(cs::navSong.toUpperCase(), label.withTrimmedLeft(s::grid), s::railLabel, s::navigationInk,
+        text(cs::capitals(cs::navSong), label.withTrimmedLeft(s::grid), s::railLabel, s::navigationInk,
              false, true);
         const bool hasSong = projectDir != File{} && !song.title.isEmpty();
         auto mode = [this, hasSong](int next) {
@@ -304,10 +304,14 @@ void Studio::paintTransport(Graphics& g) {
                    Justification::centredLeft);
     }
     auto value = destinations.isEmpty() ? cs::noneArmed : destinations.joinIntoString(", ");
-    auto names = info.removeFromTop(s::workspaceTitle);
     g.setColour(skin.colour(s::chalk));
-    g.drawText(limit(skin.font(s::caption, false, true), value, names.getWidth()), names,
-               Justification::centredLeft);
+    if (destinations.isEmpty())
+        g.drawFittedText(value, info.removeFromTop(s::button), Justification::centredLeft, 2, 1.f);
+    else {
+        auto names = info.removeFromTop(s::workspaceTitle);
+        g.drawText(limit(skin.font(s::caption, false, true), value, names.getWidth()), names,
+                   Justification::centredLeft);
+    }
     if (auto it = song.cues.find(int(beat / song.grid.beats)); it != song.cues.end()) {
         g.setColour(skin.colour(s::guitar));
         g.setFont(skin.font(s::body, false, true));
@@ -518,7 +522,7 @@ void Studio::playInspector(Rect area) {
                connection.getWidth()), connection, s::caption, missing ? s::warning : s::muted, true);
     if (!monitorHelpOpen && (t.kind == "kytara" || t.kind == "jine")) {
         auto soundTitle = row(s::caption + s::grid);
-        text(cs::voicePanel.toUpperCase(), soundTitle, s::section, s::navigationInk, false, true);
+        text(cs::capitals(cs::voicePanel), soundTitle, s::section, s::navigationInk, false, true);
         if (t.kind == "kytara" && !t.amp.enabled)
             text(cs::bypass, soundTitle, s::caption, s::muted, false, false, true);
         if (t.kind == "kytara") {

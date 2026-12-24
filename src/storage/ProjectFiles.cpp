@@ -245,6 +245,69 @@ std::optional<File> unpackSong(const File& package, const File& library, Package
             return {};
     }
 }
+namespace {
+const String originalPrefix = "skladba-puvodni-", stamp = "%Y%m%d-%H%M%S";
+bool holdsCurrentSong(const File& package, const File& project) {
+    FileInputStream source(package);
+    if (!source.openedOk())
+        return false;
+    Archive archive;
+    archive.zip.m_pRead = readZip;
+    archive.zip.m_pIO_opaque = static_cast<InputStream*>(&source);
+    mz_zip_archive_file_stat info{};
+    if (!mz_zip_reader_init(&archive.zip, mz_uint64(source.getTotalLength()), 0))
+        return false;
+    const int index = mz_zip_reader_locate_file(&archive.zip, "soucty.json", nullptr, 0);
+    if (index < 0 || !mz_zip_reader_file_stat(&archive.zip, mz_uint(index), &info) ||
+        info.m_uncomp_size > 16 * 1024 * 1024)
+        return false;
+    MemoryBlock text(size_t(info.m_uncomp_size));
+    if (!mz_zip_reader_extract_to_mem(&archive.zip, mz_uint(index), text.getData(), text.getSize(), 0))
+        return false;
+    const auto saved = JSON::parse(text.toString()).getProperty("skladba.json", {}).toString();
+    return saved.isNotEmpty() && saved == SHA256(project.getChildFile("skladba.json")).toHexString();
+}
+} // namespace
+BackupResult backupSong(const File& project, const File& folder, bool automatic, Time now, int keep) {
+    // The path keeps two songs with the same folder name apart. Manual copies never match this prefix.
+    const auto prefix = project.getFileName() + "-auto-" +
+                        String::toHexString(project.getFullPathName().hashCode()) + "-";
+    auto ours = [&] {
+        Array<File> copies;
+        for (const auto& file : folder.findChildFiles(File::findFiles, false, "*.rocker2")) {
+            const auto time = file.getFileNameWithoutExtension().fromFirstOccurrenceOf(prefix, false, false);
+            if (file.getFileName().startsWith(prefix) && time.length() == 15 && time[8] == '-' &&
+                time.containsOnly("0123456789-"))
+                copies.add(file);
+        }
+        copies.sort();
+        return copies;
+    };
+    if (automatic)
+        if (const auto copies = ours(); !copies.isEmpty() && holdsCurrentSong(copies.getLast(), project))
+            return BackupResult::unchanged;
+    const auto name = (automatic ? prefix : project.getFileName() + "-") + now.formatted(stamp);
+    const auto target = folder.getNonexistentChildFile(name, ".rocker2", false);
+    if (!packSong(project, target))
+        return BackupResult::failed;
+    if (automatic) {
+        const auto copies = ours();
+        for (int i = 0; i < copies.size() - std::max(1, keep); ++i)
+            if (copies[i] != target)
+                copies[i].deleteFile();
+    }
+    return BackupResult::saved;
+}
+File keepOriginalSong(const File& project) {
+    const auto source = project.getChildFile("skladba.json");
+    for (const auto& copy : project.findChildFiles(File::findFiles, false, originalPrefix + "*.json"))
+        if (copy.hasIdenticalContentTo(source))
+            return copy;
+    const auto target = project.getNonexistentChildFile(
+        originalPrefix + Time::getCurrentTime().formatted(stamp), ".json", false);
+    TemporaryFile temp(target);
+    return source.copyFileTo(temp.getFile()) && commitTemporary(temp) ? target : File{};
+}
 bool syncedFolder(const File& dir) {
     for (auto key : {"OneDrive", "OneDriveConsumer", "OneDriveCommercial"}) {
         auto raw = SystemStats::getEnvironmentVariable(key, {});
@@ -294,6 +357,14 @@ Array<File> unusedAudio(const Song& song, const File& dir, const EditHistory& hi
         if (!snapshot || damaged)
             return {};
         protect(*snapshot);
+    }
+    // The kept original can still refer to recordings which the repaired song no longer uses.
+    for (const auto& file : dir.findChildFiles(File::findFiles, false, originalPrefix + "*.json")) {
+        const auto catalog = JSON::parse(file).getProperty("zvuky", {});
+        if (!catalog.isArray())
+            return {};
+        for (const auto& row : *catalog.getArray())
+            keep.insert(row.getProperty("soubor", {}).toString().toLowerCase());
     }
     auto audio = dir.getChildFile("Zvuk");
     if (audio.isSymbolicLink())

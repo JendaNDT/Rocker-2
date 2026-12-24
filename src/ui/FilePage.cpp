@@ -25,14 +25,15 @@ void Studio::fileOptions(Rect& row) {
 }
 void Studio::cleanProject() {
     confirmClean = false;
-    library.data.clear(); // Release memory maps before moving unused files on Windows.
+    // Release memory maps before moving unused files on Windows. Rendered keyboards live elsewhere.
+    std::erase_if(library.data, [](const auto& entry) { return !entry.first.contains("#keys/"); });
     const int result =
         trashAudio(song, projectDir, history, [](const File& f) { return f.moveToTrash(); });
     bool loaded = library.load(song, projectDir);
     status(result < 0 || !loaded ? cs::cleanupError : cs::moveTrash + " · " + String(result));
 }
 void Studio::choosePack(bool open) {
-    if (fileTask.valid() || performance || importing.valid() || delivery.valid())
+    if (busy() || performance || importing.valid() || delivery.valid())
         return;
     auto dest = open ? libraryRoot
                      : projectDir.getSiblingFile(File::createLegalFileName(song.title) + ".rocker2");
@@ -48,7 +49,7 @@ void Studio::choosePack(bool open) {
                              });
 }
 void Studio::startPackage(bool open, File file) {
-    if (fileTask.valid() || performance || importing.valid() || delivery.valid())
+    if (busy() || performance || importing.valid() || delivery.valid())
         return;
     if (!open) {
         if (!song.save(projectDir) || !saveView()) {
@@ -66,6 +67,36 @@ void Studio::startPackage(bool open, File file) {
             result.ok = packSong(project, file.withFileExtension(".rocker2"), &result.issue);
         return result;
     });
+    triggerAsyncUpdate();
+}
+bool Studio::loadAudio(AudioLibrary& audio, const Song& next) {
+    auto job = pendingKeys(next, audio);
+    Frame length = 0;
+    for (const auto& asset : job.assets)
+        length += asset.length;
+    const bool later = !busy() && length >= Frame(20) * next.grid.rate;
+    if (later) {
+        preparingKeys = std::async(std::launch::async, [job = std::move(job), dir = projectDir] {
+            AudioLibrary ready;
+            ready.load(job, dir);
+            return ready;
+        });
+        triggerAsyncUpdate();
+    }
+    return audio.load(next, projectDir, !later);
+}
+void Studio::pollKeys() {
+    if (!preparingKeys.valid() || preparingKeys.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    try {
+        for (auto& [key, wave] : preparingKeys.get().data)
+            if (key.contains("#keys/"))
+                library.data[key] = wave;
+    } catch (const std::exception&) {
+        // The load below tries again and reports what is missing.
+    }
+    if (projectDir != File{} && !library.load(song, projectDir))
+        status(cs::partialProject);
     triggerAsyncUpdate();
 }
 void Studio::pollFiles() {

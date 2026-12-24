@@ -34,18 +34,28 @@ class Fader final : public Slider {
         for (auto value : values)
             readout = std::max(readout, int(std::ceil(GlyphArrangement::getStringWidth(font, readoutText(value)))));
     }
-    int readoutWidth() const { return readout + s::gap; }
+    int readoutWidth() const { return readout + (compact ? s::gap - s::grid : s::gap); }
+    int margin() const { return compact ? s::grid : s::gap; }
     bool fits() const {
-        return getWidth() >= readoutWidth() + 3 * s::gap + s::inset &&
+        return track().getWidth() >= (compact ? s::faderTravel : s::gap) &&
                getHeight() >= skin.font(s::body, true).getHeight();
     }
+    // The mixer needs every pixel for the travel, a neutral position and finer keyboard steps.
+    void useMixerScale(double step, double fineStep) {
+        compact = true;
+        neutral = 0.;
+        nudge = step;
+        fineNudge = fineStep;
+        setDoubleClickReturnValue(true, 0.);
+        setTooltip(cs::faderHint);
+    }
     void paint(Graphics& g) override {
-        auto area = getLocalBounds().reduced(s::gap, 0);
+        auto area = getLocalBounds().reduced(margin(), 0);
         auto value = area.removeFromRight(readoutWidth());
         g.setColour(skin.colour(s::chalk));
         g.setFont(skin.font(s::body, true));
         g.drawText(readoutText(getValue()), value, Justification::centredRight, false);
-        auto bar = area.withSizeKeepingCentre(area.getWidth() - s::inset, s::grid);
+        const auto bar = track();
         g.setColour(skin.colour(s::line));
         g.fillRect(bar);
         const int x = bar.getX() + roundToInt(bar.getWidth() * valueToProportionOfLength(getValue()));
@@ -63,12 +73,28 @@ class Fader final : public Slider {
     }
     void mouseDown(const MouseEvent& e) override {
         grabKeyboardFocus();
-        setFromX(e.x);
+        const auto bar = track();
+        held = valueToProportionOfLength(getValue());
+        lastX = e.x;
+        // Grabbing the handle keeps the value, a click beside it moves the handle there.
+        if (std::abs(e.x - (bar.getX() + roundToInt(bar.getWidth() * held))) <= s::gap - s::grid)
+            return;
+        held = double(e.x - bar.getX()) / std::max(1, bar.getWidth());
+        setFromHandle(false);
     }
-    void mouseDrag(const MouseEvent& e) override { setFromX(e.x); }
+    void mouseDrag(const MouseEvent& e) override {
+        const bool fine = e.mods.isShiftDown();
+        held += (fine ? .1 : 1.) * (e.x - lastX) / std::max(1, track().getWidth());
+        lastX = e.x;
+        setFromHandle(fine);
+    }
     bool keyPressed(const KeyPress& k) override {
-        if (k == KeyPress::leftKey || k == KeyPress::rightKey) {
-            setValue(getValue() + (k == KeyPress::leftKey ? -1 : 1), sendNotificationSync);
+        const auto mods = k.getModifiers();
+        const bool left = k.getKeyCode() == KeyPress::leftKey;
+        if ((left || k.getKeyCode() == KeyPress::rightKey) && !mods.isCommandDown() && !mods.isCtrlDown() &&
+            !mods.isAltDown()) {
+            const auto step = mods.isShiftDown() ? fineNudge : nudge;
+            setValue(getValue() + (left ? -step : step), sendNotificationSync);
             return true;
         }
         return Slider::keyPressed(k);
@@ -77,15 +103,21 @@ class Fader final : public Slider {
   private:
     Theme& skin;
     String unit;
-    int readout = 0;
-    void setFromX(int x) {
-        auto area = getLocalBounds()
-                        .reduced(s::gap, 0)
-                        .withTrimmedRight(readoutWidth())
-                        .reduced(s::inset / 2, 0);
-        setValue(proportionOfLengthToValue(
-                     jlimit(0., 1., double(x - area.getX()) / std::max(1, area.getWidth()))),
-                 sendNotificationSync);
+    int readout = 0, lastX = 0;
+    bool compact = false;
+    double held = 0, nudge = 1, fineNudge = 1;
+    std::optional<double> neutral;
+    Rectangle<int> track() const {
+        auto area = getLocalBounds().reduced(margin(), 0).withTrimmedRight(readoutWidth());
+        return area.withSizeKeepingCentre(area.getWidth() - (compact ? s::gap : s::inset), s::grid);
+    }
+    void setFromHandle(bool fine) {
+        const auto place = jlimit(0., 1., held);
+        auto value = proportionOfLengthToValue(place);
+        if (neutral && !fine &&
+            std::abs(place - valueToProportionOfLength(*neutral)) * track().getWidth() < 1.)
+            value = *neutral;
+        setValue(value, sendNotificationSync);
     }
 };
 } // namespace
@@ -338,7 +370,7 @@ void Studio::playPanel(Rect area) {
               [this](int i) { changeMonitor(i); });
     } else
         text(cs::needIO, row(left), s::body, s::warning);
-    text(cs::headphones.toUpperCase(), row(area), s::section, s::muted, false, true);
+    text(cs::capitals(cs::headphones), row(area), s::section, s::muted, false, true);
     auto mode = link.audio.live.monitor.load();
     text(mode == Monitor::off
              ? cs::monitorOff
@@ -399,7 +431,7 @@ void Studio::mixSlider(const String& title, Rect bounds, float initial, bool pan
     slider->setRange(pan ? -1. : -96., pan ? 1. : 6., pan ? .01 : .1);
     if (!pan)
         slider->setSkewFactorFromMidPoint(-12.);
-    slider->setDoubleClickReturnValue(true, 0.);
+    slider->useMixerScale(pan ? .05 : 1., pan ? .01 : .1);
     slider->setValue(initial, dontSendNotification);
     slider->textFromValueFunction = [pan](double v) {
         if (pan)
@@ -703,7 +735,7 @@ void Studio::tunerPanel(Rect area) {
     auto info = main.removeFromBottom(s::button);
     text(limit(skin.font(s::caption), message, info.getWidth()), info, s::caption, s::warning);
 
-    text(cs::tuning.toUpperCase(), row(panel), s::section, s::navigationInk, false, true);
+    text(cs::capitals(cs::tuning), row(panel), s::section, s::navigationInk, false, true);
     StringArray names;
     for (const auto& tuning : tunings)
         names.add(tuning.name);

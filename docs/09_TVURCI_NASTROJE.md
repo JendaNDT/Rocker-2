@@ -20,7 +20,7 @@ Ve **Stříhej** přetáhni klip za jeho střed do volného místa v jiné samos
 
 V levé liště otevři **Nástroje → Příprava**. Vyber stopu, zahraj a stiskni **Obnovit kontrolu**. Zkontroluj přiřazení vstupu, špičku signálu, počet připravených stop, volné místo a odposlech. Při přebuzení sniž citlivost na zvukovce a smaž indikaci špičky.
 
-Pro zálohy vyber složku mimo projekt, ideálně na jiném disku. Nastav interval 5, 15, 30 nebo 60 minut. Výchozí volba je **Vypnuto**. **Zálohovat teď** vytvoří kopii i při vypnutém intervalu. Automatická záloha se spouští při otevřené skladbě v klidu. Pokud čas vyprší během záznamu nebo přehrávání, počká na zastavení. Každý balík `.rocker2` obsahuje i zvuk a verze. Staré zálohy se automaticky nemažou. Pro obnovu otevři balík z úvodní obrazovky.
+Pro zálohy vyber složku mimo projekt, ideálně na jiném disku. Nastav interval 5, 15, 30 nebo 60 minut. Výchozí volba je **Vypnuto**. **Zálohovat teď** vytvoří kopii i při vypnutém intervalu. Automatická záloha se spouští při otevřené skladbě v klidu. Pokud čas vyprší během záznamu nebo přehrávání, počká na zastavení. Každý balík `.rocker2` obsahuje i zvuk a verze. Beze změny skladby se nová automatická záloha nevytvoří a drží se 10 nejnovějších. Ruční zálohy se nikdy samy nemažou. Pro obnovu otevři balík z úvodní obrazovky.
 
 ## Pokusy, chyby a text
 

@@ -22,6 +22,7 @@ inline constexpr Ink drums{0xff64d6be, 0xff15736f}, guitar{0xffffbd68, 0xff2a599
 inline constexpr Ink intro{0xffaab3e5, 0xff525f8e}, verse{0xff89c9bd, 0xff15736f},
     chorus{0xffe7b56c, 0xff2a599c}, bridge{0xffe8a591, 0xff925645}, solo{0xffc5aadb, 0xff76518a},
     ending{0xffb6c0c4, 0xff536776}, navigationInk{0xffb3bcc7, 0xff4b6173}, armedInk{0xffffa69e, 0xff962039};
+inline constexpr Ink pianoWhite{0xfff3f4f6, 0xfffdfefe}, pianoBlack{0xff292d32, 0xff172a41};
 inline constexpr float selectionOpacity = 0.22f, disabledOpacity = 0.5f;
 inline constexpr int graphiteRadius = 8, porcelainRadius = 6, lightTransportRadius = 6;
 inline constexpr int grid = 4, button = 32, transport = 44, recordButton = 52, radius = 4, tapeCut = 8,
@@ -35,7 +36,7 @@ inline constexpr int inset = 16, gap = 12, gutter = 32, margin = 56, header = 76
                      levelWidth = 124, clipWidth = 152, labelWidth = 248, fieldWidth = 420,
                      maxWindow = 16384, menuHeight = 32, scaleWidth = 100;
 inline constexpr int trackHead = 200, statusStrip = 64, songDeck = 148, songLane = 76, soundDeck = 248,
-                     faderReadout = 54, compactButton = 104;
+                     faderReadout = 54, compactButton = 104, helpWidth = 176;
 inline constexpr int railWidth = 72, railItemWidth = 64, railItemHeight = 52, railModeHeight = 60,
                      railLabel = 10, railLogoHeight = 40, railIndicator = 3, panelRadius = 6,
                      workspaceHeader = 52, workspaceFooter = 76, inspectorWidth = 300,
@@ -43,7 +44,7 @@ inline constexpr int railWidth = 72, railItemWidth = 64, railItemHeight = 52, ra
                      armWidth = 112, trackToggle = 26, traceHeight = 3, outlineInset = 3,
                      transportSide = 300, transportTimeWidth = 120, transportPill = 36,
                      transportPillRadius = 18, transportLed = 6, safeGutter = 24,
-                     closeColumn = 36, mixTrackHead = 466, mixNameWidth = 152, mixGainWidth = 140,
+                     closeColumn = 36, mixTrackHead = 466, mixNameWidth = 152, mixGainWidth = 196, faderTravel = 32,
                      workspaceTitle = 18, meterClock = 140, homeActions = 380, resumeHeight = 188,
                      timelineBarMin = 24;
 inline constexpr float armedOpacity = 0.18f, clipFillOpacity = 0.18f;

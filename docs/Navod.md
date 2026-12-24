@@ -137,7 +137,7 @@ Skladba spojuje všechny nástroje. Každý má svůj řádek, kterému říkám
 > Tempo a metrum zvol pokud možno před nahráváním. Změna mřížky u hotové nahrávky může posunout čísla taktů vůči hudbě.
 
 ## Přidání a nastavení stopy
-<!-- tracks pridat stopa vstup kanal mono stereo nastroj odpojen -->
+<!-- tracks pridat stopa vstup kanal mono stereo nastroj odpojen smazat odstranit presunout poradi prejmenovat -->
 Kliknutím na jméno stopu vybereš pro úpravy. Do záznamu se zapojí všechny stopy označené Připraveno.
 
 1. V Hraj zvol Přidat stopu. Chceš-li změnit existující řádek, vyber ho a otevři Nastavit stopu. Pokud pravý panel chybí, klikni na Rozbalit panel.
@@ -145,6 +145,8 @@ Kliknutím na jméno stopu vybereš pro úpravy. Do záznamu se zapojí všechny
 3. Pro jeden mikrofon nebo kytaru vyber Jeden vstup. Pro levý a pravý kabel z modulu zvol Dva sousední vstupy. Zkontroluj čísla zásuvek a klikni na Potvrdit.
 4. Zahraj. Pohybuje se ukazatel u správné stopy? Klikni na Připravit. Kliknutím na Připraveno přípravu zase vypneš.
 5. Když vidíš odpojen, připoj zvukovku a přes Vybrat vstup vyber dostupnou zásuvku. U dvojice použij Použít jeden vstup jen tehdy, když ti stačí jeden kanál.
+
+> V Nastavit stopu změníš také pořadí přes Posunout výš a Posunout níž. Smazat stopu se zeptá na potvrzení a Ctrl+Z ji vrátí.
 
 > Před každým záběrem projdi označení Připraveno. U společně nastavených bicích se může připravit celá sada najednou.
 
@@ -157,6 +159,8 @@ Zkus osm taktů doprovodu a pak k nim přihraj kytaru. K poslechu použij sluch�
 3. Poslechnout pokus nebo F5 přehraje záběr od začátku. Nahrát další nebo F6 spustí nový pokus ze stejného místa. Pro běžné přehrání a zastavení použij mezerník.
 4. U první stopy vypni Připraveno. Nech ji slyšitelnou. Klikni na Na začátek, vyber druhou stopu, nastav její vstup a připrav jen ji.
 5. Spusť znovu R a hraj do prvního záznamu. Zastav, vrať se na začátek a přehraj obě stopy společně.
+
+> Nahráváš na stejné stopě znovu přes hotové místo? Uslyšíš jen novou nahrávku. Starší zůstane jako pokus a vybereš ji ve Stříhej. Pro dva nástroje najednou si přidej další stopu.
 
 > Soustředění při záznamu schová část ovládání. Stejným tlačítkem ji zase zobrazíš. Při otevření návodu záznam běží dál. Pro klávesové ovládání se vrať do skladby.
 
@@ -230,7 +234,7 @@ Piano Roll je mřížka s notami. Čas postupuje doprava, vyšší tóny jsou v�
 2. Kliknutím do mřížky vlož notu. Táhni za střed pro změnu výšky či času, za pravý okraj pro změnu délky. Podrž Alt pro volný pohyb.
 3. Sílu vybrané noty uprav dole. Pravým tlačítkem nebo Delete ji odstraníš. Nižší a Vyšší oktáva posouvají zobrazenou klaviaturu.
 4. Poslechnout přehrává stránku dokola. Zarovnat noty posune začátky všech not klipu na mřížku. Tlačítka pro půltóny změní výšku celého klipu.
-5. Omyl vrátíš přes Zpět. Uložit klip zapíše změny do skladby. Zahodit změny zavře editor bez jejich použití.
+5. Omyl vrátíš přes Zpět. Uložit klip zapíše změny do skladby. Zahodit změny zavře editor bez jejich použití. Při zavření Rockeru se program na neuložené noty zeptá.
 
 > U propojených dílů se změna projeví ve všech jejich opakováních. Pro změnu jediného refrénu ho nejprve ve Stříhej osamostatni.
 
@@ -388,7 +392,7 @@ Při hraní si můžeš zobrazit slova nebo akordy. Když se něco nepovede, ozn
 Mix je společný zvuk všech stop. Nejdřív vyrovnej jejich hlasitost a teprve potom dolaď, odkud je slyšíš.
 
 1. Přepni na Míchej a spusť poslech mezerníkem. U jedné stopy táhni jezdcem Hlasitost. Začni tak, aby hlavní melodie nebo zpěv byly dobře slyšet.
-2. Poloha L / P posouvá zvuk doleva nebo doprava. Dvojklik vrátí jezdec hlasitosti na 0 dB nebo polohu doprostřed.
+2. Poloha L / P posouvá zvuk doleva nebo doprava. Dvojklik vrátí jezdec hlasitosti na 0 dB nebo polohu doprostřed. Pro jemné doladění drž při tažení Shift.
 3. M ztlumí stopu. S znamená Sólo, takže uslyšíš jen stopy se zapnutým sólem. Opětovným kliknutím volbu vypni. U bicích upravíš sadu společně přes Bicí celkem.
 4. Dole sleduj Celkem. Při hlášení PŘEBUZENÝ MIX klikni na uvedený takt, uber celkovou hlasitost a přehraj místo znovu.
 5. Před exportem přehraj nejsilnější refrén a také konec skladby. Ověř, že nezůstalo nechtěně zapnuté sólo nebo ztlumení.
@@ -427,7 +431,7 @@ Záloha je kopie rozpracované skladby. Hodí se před větším střihem, úkli
 1. Připoj druhý disk, pokud ho máš. Otevři skladbu a zastav přehrávání i nahrávání.
 2. V Nástrojích na kartě Příprava klikni na Vybrat složku. Vyber místo mimo složku skladby, nejlépe na druhém disku.
 3. Klikni na Zálohovat teď. Vyčkej na zprávu Záloha hotová. Zkontroluj, že ve vybrané složce přibyl soubor s koncovkou .rocker2.
-4. Pro průběžné zálohy nastav interval 5, 15, 30 nebo 60 minut. Zpočátku jsou vypnuté. Když právě hraješ, záloha otevřené skladby počká na zastavení.
+4. Pro průběžné zálohy nastav interval 5, 15, 30 nebo 60 minut. Zpočátku jsou vypnuté. Když právě hraješ, záloha počká na zastavení. Beze změny se nová nevytvoří a drží se 10 nejnovějších. Ruční zálohy se samy nemažou.
 5. Pro ověření kopie se vrať na Úvod, klikni na Otevřít balík a vyber zálohu. Vznikne samostatná skladba. Zkontroluj, že ji lze přehrát.
 
 > Zálohy se samy nemažou. Občas zkontroluj volné místo. Disk odpojuj až po dokončení zápisu a bezpečném vysunutí v počítači.
@@ -463,6 +467,8 @@ Po výpadku napájení nebo odpojení zařízení může být na disku část na
 2. Na obrazovce Obnovení skladby si přečti, co Rocker našel. U nedokončeného záznamu tlačítko Obnovit přidá čitelnou část na původní místo.
 3. Pokud nelze přečíst popis skladby, Obnovit nabídne poslední čitelnou verzi. Po otevření přehraj hlavně konec posledního záběru.
 4. Když chybí zvuk, zkontroluj disk, na kterém skladba leží. Pokud obnova nepomůže, přes Otevřít balík na Úvodu otevři poslední funkční zálohu jako samostatnou kopii.
+
+> Když ve skladbě nejde načíst jen některý klip, Rocker ji otevře bez něj. Původní podobu uloží do složky skladby jako skladba-puvodni a její nahrávky při úklidu nechá být.
 
 > Po přerušení nemusí jít zachránit celý záběr. Při potížích zatím nepoužívej Uklidit skladbu. Poznamenej si přesné znění hlášení.
 

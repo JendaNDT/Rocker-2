@@ -278,6 +278,9 @@ void Song::commitGroup(const TakeGroup& edited, Frame previousFrom, Frame previo
             changes.push_back(std::move(copy));
             continue;
         }
+        // Stacked recordings can share their edges. Each keeps its own choice.
+        if (peer.id != edited.id && peer.track == edited.track)
+            continue;
         if (peer.from != previousFrom || peer.to != previousTo ||
             (!linkedTrack(peer.track, edited.track) && !peer.sameSession(edited)) || peer.attempts.size() != edited.attempts.size())
             continue;
@@ -321,5 +324,199 @@ void Song::commitSingleGroup(const TakeGroup& edited) {
             return;
         }
     }
+}
+std::vector<Clip> Song::heard(const String& track, Frame from, Frame to) const {
+    std::vector<Clip> result;
+    auto part = [](Clip c, Frame a, Frame b, std::vector<Clip>& list) {
+        a = std::max(a, c.position);
+        b = std::min(b, c.position + c.length);
+        if (b > a)
+            list.push_back(portion(std::move(c), a, b, 0));
+    };
+    for (const auto& clip : clips)
+        if (clip.track == track)
+            part(clip, from, to, result);
+    for (const auto& group : groups) {
+        if (group.track != track || !isPositiveAndBelow(group.active - 1, (int)group.attempts.size()) ||
+            group.from >= to || group.to <= from)
+            continue;
+        std::vector<Clip> kept;
+        for (const auto& clip : result) {
+            part(clip, from, group.from, kept);
+            part(clip, group.to, to, kept);
+        }
+        for (const auto& clip : group.attempts[size_t(group.active - 1)].clips)
+            part(clip, std::max(from, group.from), std::min(to, group.to), kept);
+        result = std::move(kept);
+    }
+    std::stable_sort(result.begin(), result.end(),
+                     [](const Clip& a, const Clip& b) { return a.position < b.position; });
+    return result;
+}
+bool Song::occupied(const String& track, Frame from, Frame to) const {
+    auto touches = [&](const auto& item, Frame a, Frame b) { return item.track == track && a < to && b > from; };
+    return std::any_of(clips.begin(), clips.end(),
+                       [&](const Clip& c) { return touches(c, c.position, c.position + c.length); }) ||
+           std::any_of(groups.begin(), groups.end(),
+                       [&](const TakeGroup& g) { return touches(g, g.from, g.to); });
+}
+bool Song::addRecording(Clip pass, Frame start, Frame created, const String& recordingId,
+                        const Song& before) {
+    const auto passEnd = [&] { return pass.position + pass.length; };
+    const auto kit = before.members(pass.track);
+    auto repeats = [&](Frame from, Frame to) {
+        std::set<String> seen;
+        for (int i = 0; i < (int)order.size(); ++i) {
+            const Frame at = barFrame(startBar(i)), end = barFrame(startBar(i) + order[i].length);
+            if (at < to && end > from && !seen.insert(order[i].section).second)
+                return true;
+        }
+        return false;
+    };
+    // The end of the previous phrase or the start of the next one is an edge, not another attempt.
+    const Frame bar = barFrame(1);
+    bool grouped = false, another = false;
+    for (const auto& id : kit) {
+        for (const auto& group : before.groups)
+            grouped |= group.track == id && group.from < passEnd() && group.to > start;
+        for (const auto& clip : before.clips) {
+            const Frame shared = std::min(passEnd(), clip.position + clip.length) -
+                                 std::max(pass.position, clip.position);
+            if (clip.track == id && shared > 0)
+                another |= shared > bar || shared * 2 > std::min(pass.length, clip.length);
+        }
+    }
+    if (!grouped && !another) {
+        auto edited = std::move(clips);
+        clips.clear();
+        for (auto clip : edited) {
+            const Frame end = clip.position + clip.length;
+            if (clip.track == pass.track && clip.position < passEnd() && end > pass.position) {
+                if (clip.position < pass.position)
+                    clip.length = pass.position - clip.position;
+                else
+                    pass.length = clip.position - pass.position;
+            }
+            clips.push_back(std::move(clip));
+        }
+        if (pass.length <= 0)
+            return false;
+        extendOrder(passEnd());
+        if (!repeats(pass.position, passEnd())) {
+            clips.push_back(std::move(pass));
+            commitClips();
+            return true;
+        }
+        // A linked section plays one recording. Its first pass is heard, the next ones wait as attempts.
+        std::map<String, SparseSet<Frame>> covered;
+        std::vector<std::pair<Clip, String>> later;
+        for (int i = 0; i < (int)order.size(); ++i) {
+            const auto& o = order[i];
+            const int first = startBar(i);
+            const Frame a = std::max(barFrame(first), pass.position);
+            const Frame b = std::min(barFrame(first + o.length), passEnd());
+            if (b <= a)
+                continue;
+            auto& existing = covered[o.section];
+            const Range<Frame> local{translate(a, first, o.crop), translate(b, first, o.crop)};
+            SparseSet<Frame> missing;
+            missing.addRange(local);
+            for (const auto& range : existing.getRanges())
+                missing.removeRange(range);
+            for (const auto& range : missing.getRanges()) {
+                const Frame from = std::max(a, translate(range.getStart(), o.crop, first));
+                const Frame to = std::min(b, translate(range.getEnd(), o.crop, first));
+                if (to > from) {
+                    clips.push_back(portion(pass, from, to, 0));
+                    clips.back().id = fresh();
+                }
+            }
+            if (missing.getTotalRange() != local || missing.getNumRanges() != 1)
+                later.emplace_back(portion(pass, a, b, 0), o.section);
+            existing.addRange(local);
+        }
+        commitClips();
+        for (size_t i = 0; i < later.size(); ++i) {
+            const auto& [clip, section] = later[i];
+            const auto family = recordingId + "/" + section;
+            if (!addAttempt(clip, clip.position, clip.position + clip.length, created, false, family,
+                            recordingId + "#" + String((int)i + 2)))
+                return false;
+            for (auto& group : sections.at(section).groups)
+                if (group.track == pass.track && group.retakeFamily == family)
+                    group.active = 0;
+        }
+        projectOrder();
+        return true;
+    }
+    // Recording again from the same place continues one list of attempts.
+    String family;
+    Frame reach = passEnd();
+    bool same = false, foreign = false;
+    for (const auto& group : before.groups) {
+        if (!kit.contains(group.track) || group.from >= passEnd() || group.to <= start)
+            continue;
+        foreign |= group.retakeFamily.isEmpty() || (family.isNotEmpty() && family != group.retakeFamily);
+        family = group.retakeFamily;
+        same |= std::abs(group.from - start) <= 2;
+    }
+    if (!foreign && same)
+        for (const auto& group : before.groups)
+            if (group.retakeFamily == family)
+                reach = std::max(reach, group.to);
+    if (foreign || !same || repeats(start, reach))
+        return addAttempt(std::move(pass), start, passEnd(), created, false, "r-" + recordingId, recordingId);
+
+    const auto previous = before.heard(pass.track, start, reach);
+    const Frame recorded = passEnd();
+    const auto track = pass.track;
+    if (!addAttempt(std::move(pass), start, reach, created, false, family, recordingId))
+        return false;
+    auto keep = [&](Attempt& attempt, Frame from, Frame to) {
+        for (const auto& clip : previous) {
+            const Frame a = std::max(from, clip.position), b = std::min(to, clip.position + clip.length);
+            if (b > a) {
+                attempt.clips.push_back(portion(clip, a, b, 0));
+                attempt.clips.back().id = fresh();
+            }
+        }
+    };
+    std::vector<TakeGroup> changes;
+    for (const auto& group : groups) {
+        if (group.track != track || group.retakeFamily != family || group.from >= reach || group.to <= start)
+            continue;
+        auto update = group;
+        // Past the end of the new pass the track continues as it did before.
+        keep(update.attempts.back(), std::max(recorded, group.from), group.to);
+        const auto old = std::find_if(before.groups.begin(), before.groups.end(),
+                                      [&](const TakeGroup& g) { return g.id == group.id; });
+        if (old != before.groups.end() && old->to < group.to)
+            for (size_t i = 0; i + 1 < update.attempts.size(); ++i)
+                keep(update.attempts[i], old->to, group.to);
+        changes.push_back(std::move(update));
+    }
+    for (const auto& change : changes)
+        commitSingleGroup(change);
+    return true;
+}
+bool Song::removeTrack(const String& id) {
+    if (std::erase_if(tracks, [&](const Track& t) { return t.id == id; }) == 0)
+        return false;
+    auto strip = [&](std::vector<Clip>& material, std::vector<TakeGroup>& attempts) {
+        std::erase_if(material, [&](const Clip& c) { return c.track == id; });
+        std::erase_if(attempts, [&](const TakeGroup& g) { return g.track == id; });
+    };
+    strip(clips, groups);
+    for (auto& [key, section] : sections)
+        strip(section.clips, section.groups);
+    return true;
+}
+bool Song::moveTrack(int from, int to) {
+    if (from == to || !isPositiveAndBelow(from, (int)tracks.size()) || !isPositiveAndBelow(to, (int)tracks.size()))
+        return false;
+    auto track = std::move(tracks[size_t(from)]);
+    tracks.erase(tracks.begin() + from);
+    tracks.insert(tracks.begin() + to, std::move(track));
+    return true;
 }
 } // namespace rocker

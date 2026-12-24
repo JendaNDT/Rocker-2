@@ -39,7 +39,7 @@ void Studio::stopAudition() {
     link.audio.audition(nullptr);
     listening.reset();
 }
-void Studio::backup() {
+void Studio::backup(bool automatic) {
     if (backingUp.valid() || projectDir == File{} || settings.backupFolder.isEmpty())
         return;
     auto folder = File(settings.backupFolder);
@@ -49,35 +49,37 @@ void Studio::backup() {
         status(backupState);
         return;
     }
-    const auto name = projectDir.getFileName() + "-" + Time::getCurrentTime().formatted("%Y%m%d-%H%M%S");
-    auto target = folder.getNonexistentChildFile(name, ".rocker2", false);
-    backingUp = std::async(std::launch::async, [dir = projectDir, target] { return packSong(dir, target); });
+    backingUp = std::async(std::launch::async, [dir = projectDir, folder, automatic] {
+        return backupSong(dir, folder, automatic);
+    });
     backupState = String(u8"Ukládám zálohu…");
     if (page == Page::tools)
         triggerAsyncUpdate();
 }
 void Studio::toolTick() {
     if (ready(backingUp)) {
-        bool ok = false;
+        auto result = BackupResult::failed;
         try {
-            ok = backingUp.get();
+            result = backingUp.get();
         } catch (const std::exception&) {
         }
-        backupState = ok ? String(u8"Záloha hotová • ") + Time::getCurrentTime().formatted("%H:%M")
-                         : String(u8"Záloha se nezdařila. Zkontroluj disk a zkus to znovu.");
+        const bool ok = result != BackupResult::failed;
+        backupState = result == BackupResult::unchanged ? cs::backupSame
+                      : ok ? String(u8"Záloha hotová • ") + Time::getCurrentTime().formatted("%H:%M")
+                           : String(u8"Záloha se nezdařila. Zkontroluj disk a zkus to znovu.");
         if (!ok)
             status(backupState);
         else if (page == Page::tools)
             triggerAsyncUpdate();
     }
     if (settings.backupMinutes && settings.backupFolder.isNotEmpty() && projectDir != File{} &&
-        (page == Page::project || page == Page::tools) && !performance && !fileTask.valid() &&
+        (page == Page::project || page == Page::tools) && !performance && !busy() &&
         !delivery.valid() && !importing.valid() && !backingUp.valid() && !rendering.valid()) {
         auto now = Time::getMillisecondCounterHiRes();
         if (!nextBackup)
             nextBackup = now + settings.backupMinutes * 60000.;
         if (now >= nextBackup)
-            backup();
+            backup(true);
     }
     if (!ready(rendering))
         return;
@@ -145,7 +147,7 @@ void Studio::loadCue(int bar) {
 }
 bool Studio::applyTool(Song next, String action) {
     auto audio = library;
-    if (!audio.load(next, projectDir)) {
+    if (!loadAudio(audio, next)) {
         status(cs::partialProject);
         return false;
     }
@@ -404,6 +406,7 @@ void Studio::toolsPage(Rect area) {
             String(u8"Zálohovat teď"), row(b), [this] { backup(); }, primary)
             ->setEnabled(project && !backingUp.valid() && settings.backupFolder.isNotEmpty());
         hint(b, backupState);
+        hint(b, cs::backupsKept);
         hint(b, String(u8"Při nahrávání se záloha odloží do zastavení."));
         return;
     }

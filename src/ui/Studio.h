@@ -78,6 +78,8 @@ class Studio final : public juce::Component,
     bool isInterestedInFileDrag(const juce::StringArray&) override;
     void filesDropped(const juce::StringArray&, int, int) override;
     std::function<void()> scaleChanged;
+    // Calls quit at once, or after the musician decides about unsaved notes.
+    void requestClose(std::function<void()> quit);
     int scalePercent() const { return Settings::scales[settings.interfaceScale]; }
     Page currentPage() const { return page; }
     juce::StringArray layoutErrors() const;
@@ -112,7 +114,7 @@ class Studio final : public juce::Component,
     } tools;
     std::unique_ptr<Audition> listening;
     std::future<std::unique_ptr<Audition>> rendering;
-    std::future<bool> backingUp;
+    std::future<BackupResult> backingUp;
     juce::String backupState, renderedName;
     double nextBackup = 0;
     Frame renderedAt = 0;
@@ -124,7 +126,7 @@ class Studio final : public juce::Component,
     void chooseToolFile(int kind);
     bool applyTool(Song, juce::String);
     void addRender(const juce::AudioBuffer<float>&);
-    void backup();
+    void backup(bool automatic = false);
     void loadCue(int bar);
     juce::ComboBox appearanceSelector;
     void darkModeSettingChanged() override;
@@ -208,8 +210,9 @@ class Studio final : public juce::Component,
     juce::String activeMidi, keyboardMidi;
     enum class KeyFile { load, save, track, instrument };
     struct Roll {
-        PianoPart part;
+        PianoPart part, saved;
         juce::String clip;
+        bool changed() const { return part.notes != saved.notes || part.controls != saved.controls; }
         Frame origin = 0, pageStart = 0;
         int selected = -1, low = 48, division = 16;
         bool resizing = false;
@@ -220,6 +223,8 @@ class Studio final : public juce::Component,
         void remember();
     };
     std::optional<Roll> roll;
+    Handler pendingClose;
+    void finishClose();
     std::vector<InstrumentParameter> keyParameters;
     int keyParameter = 0, parameterValue = 0;
     juce::String keyParameterTrack;
@@ -409,6 +414,11 @@ class Studio final : public juce::Component,
         PackageIssue issue;
     };
     std::future<FileResult> fileTask;
+    // Long keyboard parts render outside the interface thread and join the library when ready.
+    std::future<AudioLibrary> preparingKeys;
+    bool loadAudio(AudioLibrary&, const Song&);
+    void pollKeys();
+    bool busy() const { return fileTask.valid() || preparingKeys.valid(); }
     bool confirmClean = false;
     int remapIndex = 0;
     std::vector<juce::StringArray> remapped;
@@ -477,6 +487,10 @@ class Studio final : public juce::Component,
     juce::String selectedTrack() const;
 
     void editTrack(bool);
+    bool confirmTrackRemoval = false;
+    void trackOrderActions(Rect&);
+    void moveSelectedTrack(int step);
+    void removeSelectedTrack();
     void configureSongMonitor();
     bool testingLoad = false;
     int trialAmps = 8, initialXruns = -1;
