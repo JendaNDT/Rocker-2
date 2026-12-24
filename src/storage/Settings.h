@@ -17,6 +17,7 @@ struct Settings {
     bool advanced = false, focusRecording = true;
     int interfaceScale = 0;
     inline static constexpr int scales[]{0, 80, 90, 100, 110, 125, 150};
+    juce::String keyboardDevice;
     Appearance appearance = Appearance::system;
     std::map<juce::String, DrumSetup> drumSetups;
     juce::String libraryPath, clockOverride;

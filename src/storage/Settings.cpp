@@ -67,6 +67,7 @@ Settings Settings::load(const juce::File& file) {
     result.backupMinutes = integer("backupMinutes", 0, 0, 1440);
     result.markerKey = integer("markerKey", 0, 0, 0x7fffffff);
     result.pedalKey = integer("pedal", 0, 0, 0x7fffffff);
+    result.keyboardDevice = string("keyboardDevice");
     result.advanced = data.getProperty("advanced", false);
     result.focusRecording = data.getProperty("focusRecording", true);
     result.interfaceScale = integer("interfaceScale", 0, 0, int(std::size(scales)) - 1);
@@ -136,6 +137,7 @@ bool Settings::save(const juce::File& file) const {
     auto* object = new juce::DynamicObject;
     juce::var data(object);
     object->setProperty("schemaVersion", 1);
+    object->setProperty("keyboardDevice", keyboardDevice);
     object->setProperty("advanced", advanced);
     object->setProperty("focusRecording", focusRecording);
     object->setProperty("interfaceScale", interfaceScale);

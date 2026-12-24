@@ -629,6 +629,10 @@ void Studio::show(Page value) {
     link.audio.drums.monitor = value == Page::midi && activeMidi.isNotEmpty();
     if (value == Page::project)
         configureSongMonitor();
+    else {
+        link.audio.keys.silence();
+        roll.reset();
+    }
     if (value < Page::device || value > Page::inputs) {
         answer = -1;
         played = false;
@@ -695,11 +699,13 @@ void Studio::paint(Graphics& g) {
         g.fillRoundedRectangle(r.toFloat(), s::radius);
     }
     g.setColour(skin.colour(s::line));
-    if (transportBounds.isEmpty() && workspaceHeading.isEmpty()) {
+    if (!roll && transportBounds.isEmpty() && workspaceHeading.isEmpty()) {
         g.fillRect(content.getX(), s::header, content.getWidth(), s::hairline);
         g.fillRect(content.getX(), getHeight() - s::footer, content.getWidth(), s::hairline);
     }
-    if (page == Page::project)
+    if (roll)
+        paintRoll(g);
+    else if (page == Page::project)
         paintProject(g);
     if (page == Page::metronome)
         paintMetronome(g);
@@ -811,6 +817,12 @@ void Studio::rebuild() {
     if (getWidth() <= 0)
         return;
     auto workspace = getLocalBounds();
+    if (roll) {
+        appearanceSelector.setVisible(false);
+        rollPage(workspace);
+        repaint();
+        return;
+    }
     appearanceSelector.setVisible(page != Page::project || !view.distant);
     if (appearanceSelector.isVisible())
         navigation(workspace.removeFromLeft(s::railWidth));
@@ -1314,6 +1326,13 @@ bool Studio::keyStateChanged(bool down) {
     return false;
 }
 bool Studio::keyPressed(const KeyPress& key) {
+    if (roll) {
+        if (key.getKeyCode() == KeyPress::deleteKey || key.getKeyCode() == KeyPress::backspaceKey)
+            rollDelete();
+        if (key.getModifiers().isCommandDown() && key.getKeyCode() == 'Z')
+            rollUndo();
+        return true;
+    }
     if (fileTask.valid())
         return true;
     const int code = key.getKeyCode();

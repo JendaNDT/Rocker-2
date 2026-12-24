@@ -8,6 +8,7 @@ namespace rocker {
 struct Hit {
     Frame frame = 0;
     int note = 0, velocity = 0;
+    int status = 0; // 0 is a drum hit, otherwise a MIDI channel status and two data bytes
     bool operator==(const Hit&) const = default;
 };
 class HitQueue {
@@ -18,7 +19,7 @@ class HitQueue {
 
   private:
     static constexpr unsigned capacity = 8192;
-    std::array<Hit, capacity> data{};
+    std::unique_ptr<Hit[]> data = std::make_unique<Hit[]>(capacity);
     std::atomic<unsigned> write{0}, read{0};
 };
 class DrumPlayer {

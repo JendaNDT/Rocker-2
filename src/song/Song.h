@@ -15,6 +15,11 @@ struct BeatGrid {
     Frame beat(Frame index) const;
     Frame beatAt(Frame sample) const;
 };
+struct KeySound {
+    int preset = 0;
+    juce::String module, state;
+    bool operator==(const KeySound&) const = default;
+};
 struct Track {
     bool operator==(const Track&) const = default;
     juce::String id, name, kind;
@@ -27,6 +32,9 @@ struct Track {
     float groupDb = 0;
     int kit = 0;
     VoiceSound voice;
+    KeySound keys;
+    int midiChannel = 0; // 0 listens to all 16 channels
+    bool isMidi() const { return kind == "midi" || kind == "keys"; }
 };
 struct Clip {
     bool operator==(const Clip&) const = default;
@@ -60,6 +68,7 @@ struct Asset {
     juce::String id, path;
     Frame length = 0;
     int channels = 1;
+    bool keyboard = false;
 };
 struct Section {
     bool operator==(const Section&) const = default;

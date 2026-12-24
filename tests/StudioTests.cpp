@@ -2576,3 +2576,130 @@ TEST_CASE("Four instruments keep their lanes when dragging and copying audio", "
     REQUIRE(copied->order.size() == 4);
     CHECK(copied->order[2].section == copied->order[0].section);
 }
+
+TEST_CASE("Keyboard track records chords and edits them in Piano Roll", "[keys]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    test::FakeDevice device;
+    device.midi.add({"Stage Piano", "piano"});
+    const auto dir = temp.dir.getChildFile("Song");
+    Song initial;
+    initial.title = "Nocturno";
+    initial.grid.bpm = 120;
+    REQUIRE(initial.save(dir));
+    ViewState view;
+    view.countIn = false;
+    view.click = false;
+    REQUIRE(view.save(dir));
+    Settings settings;
+    settings.visited = true;
+    settings.appearance = Appearance::dark;
+    settings.lastSong = dir.getFullPathName();
+    REQUIRE(settings.save(temp.file));
+    Studio studio(device, temp.file);
+    click(studio, cs::resume);
+    click(studio, cs::newTrack);
+    fits(studio);
+    click(studio, u8"Klávesy (MIDI)");
+    fits(studio);
+    REQUIRE(find<ComboBox>(studio, "Zvuk"));
+    chooseItem(studio, "Zvuk", 1);
+    click(studio, cs::recordSong);
+    const int chords[][3]{{60, 64, 67}, {57, 60, 64}, {53, 57, 60}, {55, 59, 62}};
+    for (int i = 0; i < 8; ++i) {
+        const Frame start = 1024 + i * 24000;
+        for (auto pitch : chords[i % 4])
+            REQUIRE(device.active->keys.push({start, pitch, 88 + i * 4, 0x90}));
+        for (auto pitch : chords[i % 4])
+            REQUIRE(device.active->keys.push({start + 20000, pitch, 0, 0x80}));
+    }
+    for (int i = 0; i < 390; ++i)
+        device.process({}, 512);
+    click(studio, cs::stopSong);
+    click(studio, cs::atStart);
+    bool damaged = false;
+    auto recorded = Song::load(dir, damaged);
+    REQUIRE(recorded);
+    REQUIRE(recorded->tracks.size() == 1);
+    REQUIRE(recorded->tracks[0].keys.preset == 1);
+    REQUIRE(recorded->clips.size() == 1);
+    REQUIRE(recorded->assets.front().keyboard);
+    const auto original = dir.getChildFile(recorded->assets.front().path);
+    auto notes = readKeys(original, 48000);
+    REQUIRE(notes);
+    REQUIRE(notes->notes.size() == 24);
+    fits(studio);
+    snapshot(studio, "52-klavesy", 1280);
+    click(studio, "Piano Roll");
+    fits(studio);
+    snapshot(studio, "53-piano-roll", 1280);
+    click(studio, u8"+ půltón");
+    click(studio, "Zarovnat noty");
+    click(studio, u8"Poslechnout");
+    auto audition = device.process({}, 4096);
+    CHECK(*std::max_element(audition[0].begin(), audition[0].end()) > .01f);
+    click(studio, cs::stopSong);
+    click(studio, u8"Uložit klip");
+    auto edited = Song::load(dir, damaged);
+    REQUIRE(edited);
+    REQUIRE(edited->assets.size() == 2);
+    auto changed = readKeys(dir.getChildFile(edited->assets.back().path), 48000);
+    REQUIRE(changed);
+    REQUIRE(changed->notes.size() == 24);
+    CHECK(changed->notes.front().pitch == 61);
+    CHECK(changed->notes.front().start == 0);
+    CHECK(readKeys(original, 48000)->notes.front().pitch == 60);
+    click(studio, cs::editMode);
+    click(studio, cs::undo);
+    auto restored = Song::load(dir, damaged);
+    REQUIRE(restored);
+    CHECK(restored->clips.front().asset == recorded->clips.front().asset);
+}
+
+TEST_CASE("A mouse can compose and resize a note without a connected keyboard", "[keys]") {
+    ScopedJuceInitialiser_GUI gui;
+    Temp temp;
+    test::FakeDevice device;
+    auto dir = temp.dir.getChildFile("Song");
+    Song initial;
+    initial.title = "My Piano";
+    initial.tracks.push_back({"k", "Keyboard", "keys"});
+    REQUIRE(initial.save(dir));
+    Settings settings;
+    settings.visited = true;
+    settings.lastSong = dir.getFullPathName();
+    REQUIRE(settings.save(temp.file));
+    Studio studio(device, temp.file);
+    click(studio, cs::resume);
+    click(studio, "Piano Roll");
+    fits(studio);
+    Point<float> start(100, 450), end(169, 450);
+    auto event = [&](Point<float> pt, bool moved) {
+        return MouseEvent(Desktop::getInstance().getMainMouseSource(), pt, ModifierKeys(),
+                          0, 0, 0, 0, 0, &studio, &studio, Time::getCurrentTime(), start,
+                          Time::getCurrentTime(), 1, moved);
+    };
+    studio.mouseDown(event(start, false));
+    studio.mouseDrag(event(end, true));
+    studio.mouseUp(event(end, true));
+    studio.resized();
+    auto* velocity = find<Slider>(studio, u8"Síla úhozu");
+    REQUIRE(velocity);
+    velocity->setValue(73, sendNotificationSync);
+    click(studio, u8"Uložit klip");
+    bool damaged = false;
+    auto saved = Song::load(dir, damaged);
+    REQUIRE(saved);
+    REQUIRE(saved->clips.size() == 1);
+    auto part = readKeys(dir.getChildFile(saved->assets.front().path), initial.grid.rate);
+    REQUIRE(part);
+    REQUIRE(part->notes.size() == 1);
+    CHECK(part->notes[0].velocity == 73);
+    CHECK(part->notes[0].end > initial.grid.beat(1));
+    click(studio, "Piano Roll");
+    click(studio, u8"Smazat notu");
+    click(studio, cs::undo);
+    REQUIRE(find<Slider>(studio, u8"Síla úhozu") == nullptr);
+    click(studio, u8"Zahodit změny");
+    fits(studio);
+}

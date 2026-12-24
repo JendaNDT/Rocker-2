@@ -201,7 +201,43 @@ class Studio final : public juce::Component,
     int heldTransportKey = 0;
     bool keyStateChanged(bool) override;
     juce::Array<juce::MidiDeviceInfo> midiPorts;
-    juce::String activeMidi;
+    juce::String activeMidi, keyboardMidi;
+    enum class KeyFile { load, save, track, instrument };
+    struct Roll {
+        PianoPart part;
+        juce::String clip;
+        Frame origin = 0, pageStart = 0;
+        int selected = -1, low = 48, division = 16;
+        bool resizing = false;
+        KeyNote original;
+        Rect grid;
+        juce::Point<int> down;
+        std::deque<PianoPart> previous;
+        void remember();
+    };
+    std::optional<Roll> roll;
+    std::vector<InstrumentParameter> keyParameters;
+    int keyParameter = 0, parameterValue = 0;
+    juce::String keyParameterTrack;
+    void addKeyboard();
+    void keyboardInspector(Rect);
+    bool setKeySound(KeySound);
+    void chooseKeyFile(KeyFile);
+    bool storePart(const PianoPart&, Frame, juce::String clip);
+    void openRoll(juce::String clip = {});
+    void rollPage(Rect);
+    void paintRoll(juce::Graphics&);
+    void rollDown(const juce::MouseEvent&);
+    void rollDrag(const juce::MouseEvent&);
+    void rollUndo();
+    void rollDelete();
+    Frame rollUnit() const;
+    Frame rollSpan() const;
+    Rect noteBounds(const KeyNote&) const;
+    juce::String keyClipAt(Frame) const;
+    juce::String midiPort(const Track& track) const {
+        return track.kind == "keys" ? keyboardMidi : activeMidi;
+    }
     int learningPad = -1;
     std::map<int, int> learningMap;
     void refreshMidi();
@@ -459,7 +495,7 @@ class Studio final : public juce::Component,
     juce::String customName, customNotes;
     Rect needleArea, tunerArea, tunerNote, tunerHint, inputBar, outputBar, routeSymbol;
     std::vector<Rect> tunerTiles;
-    enum class Readout { inputLevel, level, cpu, metroHint };
+    enum class Readout { inputLevel, level, cpu, metroHint, keyPitch };
     std::map<Readout, std::size_t> dynamicLines;
     void livePages(Rect);
     void playPanel(Rect);

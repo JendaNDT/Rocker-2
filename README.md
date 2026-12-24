@@ -79,9 +79,9 @@ Chceš-li zahrát stejný riff několikrát, přepni na **Stříhej**, vyber sto
 - **Přenos**. Zabal skladbu a otevři kopii na druhém počítači. Do původní složky můžeš dál nahrávat.
 - **Volitelně**. Zkus notebook bez externí zvukovky. Pokud máš modul MIDI, vyzkoušej naučení padů, stereo odposlech a změnu sady. [Úplný plán ručních zkoušek a měření](docs/03_ZKOUSKY_NA_WINDOWS.md)
 
-## Fungují i MIDI klávesy?
+## Jak hrát na MIDI klávesy ve vývojové verzi
 
-Ano, jako ovladač bicích. V **Zapojení → Vstupy → Bicí (MIDI)** vyber klávesy a přes **Naučit pady** přiřaď klávesy jednotlivým bubnům. Rocker zaznamenává okamžik a sílu úderu. Délku tónu a sustain pedál nezaznamenává. Pro melodii nebo akordy můžeš připojit zvukový výstup kláves do zvukové karty a nahrát zvuk do běžné zvukové stopy.
+Zvol **Přidat stopu → Klávesy (MIDI)**. V režimu **Hraj** vyber vstup a jeden ze sedmi vestavěných zvuků nebo načti nástroj VST3i. Připrav stopu a stiskni **R**. Rocker zaznamená akordy, sílu a délku tónů, sustain, modulaci a Pitch Bend. Dvojklikem na klip otevřeš **Piano Roll**. Noty můžeš vložit i bez připojených kláves. [Klávesy, změna zvuku, editor a export MIDI](docs/10_MIDI_KLAVESY.md)
 
 ## Jak nahrát elektronické bicí přes MIDI
 
