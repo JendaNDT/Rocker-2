@@ -196,3 +196,13 @@ Otevření Metronomu připraví ke cvičení Klik nebo naposledy zvolený druh v
 Jenda zvolil oba návrhy pro vzhled aplikace. Tmavá paleta „Grafit a jantar“ a světlá paleta „Porcelán a inkoust“ rozšiřují původní návrh v 01 / 5.2. Obě používají Inter pro popisky a JetBrains Mono pro čísla. V tmavém provedení má přehrávání kulatá tlačítka, ve světlém mírně zaoblené čtverce. Polohy, popisky a klávesy jsou společné. Červená značí záznam v obou režimech.
 
 Při prvním spuštění i po přechodu ze starší verze se použije vzhled systému. Přepínač na levé liště je dostupný i během záznamu. Volba se ukládá do nastavení uživatele, aby stejná skladba mohla na druhém počítači převzít jeho vzhled.
+
+## Oprava devíti chyb
+
+- **Dvě nahrávky na jedné stopě.** Nový záběr nahrazuje přesně to, co pokryl, a starší materiál zůstává jako pokus. Záběr ze stejného začátku pokračuje v jednom seznamu pokusů. Přesah do jednoho taktu na kraji sousední fráze se jen zkrátí, aby fráze zůstaly běžnými klipy a šly dál stříhat. Během nového záběru je starší materiál stejné stopy ztlumený jako u Nahrát další.
+- **Opakovaný díl.** Propojené refrény mají společný zvuk. Při nahrávání přes více opakování zní první průchod a další čekají mezi pokusy. Kdo chce každý refrén jinak, díl nejdřív osamostatní.
+- **Přechod mezi starým a novým.** Starší zvuk se na hraně prolne za 10 ms. První úder nové nahrávky zůstává celý.
+- **Mazání stopy.** Odstraní stopu ze všech dílů, soubory WAV zůstanou na disku pro Zpět a uložené verze. Skutečné místo uvolní až Uklidit skladbu.
+- **Zálohy.** Automatické soubory mají v názvu `-auto-` a otisk cesty ke skladbě. Promazávají se jen soubory s přesně tímto tvarem názvu, takže ruční zálohy ani skladba stejného jména z jiné složky nejsou ohrožené. Shoda se pozná podle součtu `skladba.json` v poslední záloze.
+- **Klávesy na pozadí.** Party od 20 sekund připravuje samostatné vlákno a ovládání mezitím čeká. Nástroje VST3i se dál načítají v hlavním vlákně, protože to jejich formát vyžaduje.
+- **Poškozený popis skladby.** Kopie `skladba-puvodni-*.json` leží mimo Verze, protože balík a úklid vyžadují jen čitelné verze.

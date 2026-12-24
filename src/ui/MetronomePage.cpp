@@ -147,7 +147,7 @@ void Studio::metronomePage(Rect workspace) {
         panel.removeFromTop(s::inspectorGap);
         return part;
     };
-    text(cs::meter.toUpperCase(), row(), s::section, s::navigationInk, false, true);
+    text(cs::capitals(cs::meter), row(), s::section, s::navigationInk, false, true);
     const String current = String(metroGrid.beats) + "/" + String(metroGrid.unit);
     for (int i = 0; i < cs::meterNames.size();) {
         auto line = row();

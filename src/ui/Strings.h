@@ -2,6 +2,10 @@
 #include "engine/Devices.h"
 #include "song/SectionLabels.h"
 namespace rocker::cs {
+// The runtime converts only ASCII on some systems.
+inline juce::String capitals(const juce::String& text) {
+    return text.toUpperCase().replaceCharacters(juce::String(u8"áčďéěíňóřšťúůýž"), juce::String(u8"ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ"));
+}
 inline const juce::String appearance = u8"Vzhled", dismiss = u8"Zavřít";
 inline const juce::StringArray appearanceModes{juce::String(u8"Podle systému"), juce::String(u8"Světlý"), juce::String(u8"Tmavý")};
 inline const juce::String inputUnavailable = u8"Chybí vstup", useMono = u8"Použít jeden vstup";
@@ -105,6 +109,7 @@ inline const juce::String
     master = u8"Celkem", soloStatus = u8"SÓLO · ", noSolo = u8"žádné", silentGain = u8"−∞",
     centre = u8"střed", leftShort = "L", rightShort = "P", mixPeak = u8"Špička",
     inputOver = u8"PŘEBUZENÝ VSTUP", mixOver = u8"PŘEBUZENÝ MIX", noOver = u8"Bez přebuzení",
+    faderHint = u8"Shift ladí jemně, dvojklik vrátí výchozí hodnotu", overShort = u8"Přebuzeno",
     trackLabel = u8"Stopa", wholeSong = u8"Celá skladba", rangeOnly = u8"Vybrané takty",
     formatLabel = u8"Formát", rangeLabel = u8"Rozsah", wave24 = u8"WAV · 24 bit / 48 kHz",
     wave16 = u8"WAV · 16 bit / 44,1 kHz", mp3 = u8"MP3 · 320 kb/s", m4a = u8"M4A (AAC) · 256 kb/s",
@@ -361,6 +366,18 @@ inline const juce::String navHome = u8"Úvod", navEdit = u8"Stříhej", navMix =
     tonePending = u8"Čeká na zkoušku", inputCount = u8"Počet vstupů",
     toneLeft = u8"1 s vlevo", toneRight = u8"1 s vpravo", toneBoth = u8"1 s v obou",
     tuningTarget = u8"Cíl", farRecordDrums = u8"Zdálky pro bicí", recordShort = u8"Nahrát";
+inline const juce::String removeTrack = u8"Smazat stopu", removeTrackConfirm = u8"Opravdu smazat stopu",
+    trackRemoved = u8"Stopa smazána. Ctrl+Z ji vrátí.", trackUp = u8"Posunout výš",
+    trackDown = u8"Posunout níž", trackMoved = u8"Pořadí stop",
+    trackRemovalHint = u8"Nahrávky zůstanou na disku, dokud skladbu neuklidíš.",
+    backingFixed = u8"Podklad má pevný zvuk ze souboru. Tady změníš jeho název a pořadí.",
+    originalKept = u8"Některý klip nešel načíst. Původní skladba je ve složce jako ",
+    originalFailed = u8"Některý klip nešel načíst a původní skladbu se nepodařilo zkopírovat.",
+    preparingKeys = u8"Připravuji zvuk kláves…",
+    rollUnsaved = u8"V klipu jsou neuložené noty.", rollSaveClose = u8"Uložit a zavřít",
+    rollDiscardClose = u8"Zavřít bez uložení", rollStay = u8"Zpět k úpravám",
+    backupsKept = u8"Drží se 10 nejnovějších automatických záloh. Ruční zůstávají všechny.",
+    backupSame = u8"Beze změny • poslední záloha platí";
 inline const juce::StringArray meterNames{"2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"};
 inline const juce::StringArray clickVoices{juce::String(u8"Klasický"), juce::String(u8"Hluboký"),
                                           juce::String(u8"Výrazný")};

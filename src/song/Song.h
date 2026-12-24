@@ -97,6 +97,15 @@ struct Song {
     TakeGroup* groupAt(const juce::String& track, Frame from, Frame to);
     bool addAttempt(Clip pass, Frame from, Frame to, Frame created, bool discarded = false,
                     const juce::String& family = {}, const juce::String& recordingId = {});
+    // Audible material of one track, with every punched range replaced by its active attempt.
+    std::vector<Clip> heard(const juce::String& track, Frame from, Frame to) const;
+    bool occupied(const juce::String& track, Frame from, Frame to) const;
+    // Two recordings on one track never sound together. A new pass becomes another attempt,
+    // short overlaps at the edges are trimmed. "before" is the song without this recording.
+    bool addRecording(Clip pass, Frame start, Frame created, const juce::String& recordingId,
+                      const Song& before);
+    bool removeTrack(const juce::String& id);
+    bool moveTrack(int from, int to);
     std::vector<Frame> dropouts, mistakes;
     std::map<int, Cue> cues; // Absolute bar numbers, zero-based.
     int bars = 8;

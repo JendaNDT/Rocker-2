@@ -12,13 +12,20 @@ class Window final : public juce::DocumentWindow {
         setResizeLimits(960, 540, style::maxWindow, style::maxWindow);
         auto library = juce::File::getSpecialLocation(juce::File::userHomeDirectory)
                            .getChildFile("Rocker 2").getChildFile("Skladby");
-        auto* content = new ScaledStudio(devices, Settings::location(), library);
+        content = new ScaledStudio(devices, Settings::location(), library);
         setContentOwned(content, true);
         centreWithSize(getWidth(), getHeight());
         setVisible(true);
         content->studio.grabKeyboardFocus();
     }
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
+    void close(std::function<void()> quit) {
+        toFront(true);
+        content->studio.requestClose(std::move(quit));
+    }
+
+  private:
+    ScaledStudio* content = nullptr;
 };
 class Application final : public juce::JUCEApplication {
   public:
@@ -28,6 +35,12 @@ class Application final : public juce::JUCEApplication {
     void initialise(const juce::String&) override {
         devices = nativeDevices();
         window = std::make_unique<Window>(*devices);
+    }
+    void systemRequestedQuit() override {
+        if (window)
+            window->close([] { quit(); });
+        else
+            quit();
     }
     void shutdown() override {
         window.reset();

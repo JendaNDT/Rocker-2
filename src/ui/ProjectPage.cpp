@@ -93,6 +93,8 @@ void Studio::openProject(File dir) {
         status(cs::noSong);
         return;
     }
+    if (busy())
+        return;
     finishProject();
     savedTake.reset();
     monitorHelpOpen = false;
@@ -115,7 +117,8 @@ void Studio::openProject(File dir) {
         nextBackup = 0;
     }
 
-    library.data.clear();
+    // Rendered keyboard sounds stay valid. The library drops those the opened song does not use.
+    std::erase_if(library.data, [](const auto& entry) { return !entry.first.contains("#keys/"); });
     bool damaged = false;
     auto loaded = Song::load(dir, damaged);
     if (!loaded) {
@@ -124,6 +127,8 @@ void Studio::openProject(File dir) {
         return;
     }
     song = *loaded;
+    // The next save would drop the unreadable part for good. Keep the original document first.
+    const auto original = damaged ? keepOriginalSong(dir) : File{};
     if (!sameProject || !history.matches(song))
         history.reset(song);
     for (int i = 0; i < (int)tunings.size(); ++i)
@@ -131,7 +136,7 @@ void Studio::openProject(File dir) {
             tuningIndex = i;
             break;
         }
-    const bool complete = library.load(song, dir);
+    const bool complete = loadAudio(library, song);
     view = ViewState::load(dir);
     for (int i = 0; i < (int)song.tracks.size(); ++i)
         if (song.tracks[i].id == view.trackId)
@@ -158,7 +163,9 @@ void Studio::openProject(File dir) {
         beginRemap();
     if (syncedFolder(projectDir))
         status(cs::syncPath);
-    if (damaged || !complete)
+    if (damaged)
+        status(original == File{} ? cs::originalFailed : cs::originalKept + original.getFileName());
+    else if (!complete)
         status(cs::partialProject);
     else if (link.online && link.current.rate != song.grid.rate)
         status(cs::rateMismatch(song.grid.rate, link.current.rate));
@@ -258,6 +265,47 @@ void Studio::editTrack(bool fresh) {
     }
     show(Page::trackSettings);
 }
+void Studio::trackOrderActions(Rect& area) {
+    area.removeFromTop(s::inset);
+    auto actions = row(area);
+    button(cs::trackUp, cell(actions, s::clipWidth), [this] { moveSelectedTrack(-1); })
+        ->setEnabled(view.selected > 0);
+    button(cs::trackDown, cell(actions, s::clipWidth), [this] { moveSelectedTrack(1); })
+        ->setEnabled(view.selected + 1 < (int)song.tracks.size());
+    if (confirmTrackRemoval) {
+        button(cs::removeTrackConfirm, cell(actions, s::nameWidth), [this] { removeSelectedTrack(); }, primary);
+        button(cs::sectionCancel, cell(actions, s::levelWidth), [this] {
+            confirmTrackRemoval = false;
+            triggerAsyncUpdate();
+        });
+        text(cs::trackRemovalHint, row(area), s::body, s::muted);
+    } else
+        button(cs::removeTrack, cell(actions, s::clipWidth), [this] {
+            confirmTrackRemoval = true;
+            triggerAsyncUpdate();
+        });
+}
+void Studio::moveSelectedTrack(int step) {
+    auto next = song;
+    if (performance || !next.moveTrack(view.selected, view.selected + step) || !writeSong(next, cs::trackMoved))
+        return;
+    song = std::move(next);
+    view.selected += step;
+    confirmTrackRemoval = false;
+    status(saveView() ? String{} : cs::songSaveError);
+}
+void Studio::removeSelectedTrack() {
+    auto next = song;
+    if (performance || !next.removeTrack(selectedTrack()) || !writeSong(next, cs::removeTrack))
+        return;
+    song = std::move(next);
+    savedTake.reset();
+    lanes.clear();
+    pick({});
+    view.selected = jlimit(0, std::max(0, (int)song.tracks.size() - 1), view.selected);
+    show(Page::project);
+    status(saveView() ? cs::trackRemoved : cs::songSaveError);
+}
 void Studio::startProject(bool record, bool repair, TakeGroup* auditionGroup, bool looping, TakeAction action) {
     if (performance)
         return;
@@ -353,6 +401,12 @@ void Studio::startProject(bool record, bool repair, TakeGroup* auditionGroup, bo
         } else if (repair)
             for (auto& t : capture.tracks)
                 t.armed = song.linkedTrack(t.id, selectedTrack());
+        else
+            // The new pass replaces older material on its track, so the player no longer hears it.
+            for (size_t i = 0; i < capture.tracks.size(); ++i)
+                if (capture.tracks[i].armed &&
+                    song.occupied(capture.tracks[i].id, start, std::numeric_limits<Frame>::max()))
+                    p->playback.setPunch(i, start, std::numeric_limits<Frame>::max(), -1, -1);
         int latency = link.caps.inputLatency + link.caps.outputLatency;
         auto saved = settings.latency.find(Settings::calibrationKey(link.current));
         if (saved != settings.latency.end())
@@ -439,7 +493,7 @@ void Studio::stopProject(bool automatic) {
     if (p->recording) {
         const auto before = song.assets.size();
         p->storeInputMarks(song);
-        if (!recoverTake(song, projectDir, p->journal) || !library.load(song, projectDir) ||
+        if (!recoverTake(song, projectDir, p->journal) || !loadAudio(library, song) ||
             p->failed.load())
             status(p->journal.existsAsFile() ? cs::takeNeedsRecovery : cs::takeSaveError);
         else {
@@ -461,7 +515,7 @@ void Studio::stopProject(bool automatic) {
     if (p->isPunch()) {
         configureSongMonitor();
         if (auto* g = song.groupAt(selectedTrack(), p->punchFrom, p->punchTo);
-            g && automatic && complete && !p->loopSpan()) {
+            g && automatic && complete && !p->loopSpan() && !preparingKeys.valid()) {
             preview = g->active;
             previewGroup = g->id;
             audition(*g);
@@ -474,6 +528,7 @@ void Studio::stopProject(bool automatic) {
 void Studio::projectTick() {
     pollExport();
     pollFiles();
+    pollKeys();
     if (performance && performance->diskWarning && !performance->diskStop && message != cs::diskLow)
         status(cs::diskLow);
     if (performance && performance->finished.load()) {
@@ -578,6 +633,8 @@ void Studio::projectPage(Rect area) {
                       [this](int i) { songTemplate = i; });
             if (editingTempo && !song.clips.empty())
                 text(cs::editTempoWarning, row(area), s::body, s::warning);
+        } else if (view.selected < (int)song.tracks.size() && song.tracks[view.selected].kind == "podklad") {
+            text(cs::backingFixed, row(area));
         } else if (view.selected < (int)song.tracks.size() && song.tracks[view.selected].kind == "keys") {
             text(String(u8"Zvuk a MIDI vstup vybereš v režimu Hraj."), row(area));
         } else if (view.selected < (int)song.tracks.size() && song.tracks[view.selected].kind == "midi") {
@@ -692,7 +749,7 @@ void Studio::projectPage(Rect area) {
                     if (draftTrack.trim().isEmpty())
                         return;
                     if (isPositiveAndBelow(view.selected, (int)song.tracks.size()) &&
-                        song.tracks[view.selected].isMidi()) {
+                        (song.tracks[view.selected].isMidi() || song.tracks[view.selected].kind == "podklad")) {
                         auto& t = song.tracks[view.selected];
                         t.name = draftTrack.trim();
                         if (t.kind == "midi")
@@ -727,6 +784,8 @@ void Studio::projectPage(Rect area) {
             view.selected = jlimit(0, std::max(0, (int)song.tracks.size() - 1), view.selected);
             show(project && !editingTempo ? Page::home : Page::project);
         });
+        if (!project && isPositiveAndBelow(view.selected, (int)song.tracks.size()))
+            trackOrderActions(area);
         text(message, row(area), s::body, s::warning);
         return;
     }
@@ -736,7 +795,7 @@ void Studio::projectPage(Rect area) {
             auto actions = area.removeFromBottom(s::button);
             takeActions(actions);
         }
-        button(String(u8"Nápověda"), footer.removeFromRight(150).withSizeKeepingCentre(144, s::button),
+        button(String(u8"Nápověda"), footer.removeFromRight(s::helpWidth + s::grid).withSizeKeepingCentre(s::helpWidth, s::button),
                [this] { openGuide(); }, plain, "F1", Icon::help);
         button(cs::normal, cell(footer, s::nameWidth), [this] { toggleDistant(); });
         button(performance ? cs::stopSong : cs::recordSong, cell(footer, s::nameWidth), [this] {
@@ -1190,6 +1249,8 @@ void Studio::paintProject(Graphics& g) {
     }
 }
 void Studio::mouseDown(const MouseEvent& event) {
+    if (busy())
+        return;
     if (roll) {
         rollDown(event);
         return;

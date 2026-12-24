@@ -44,7 +44,8 @@ class Synth final : public KeyInstrument {
     }
     static void advance(float& phase, float step) noexcept {
         phase += step;
-        phase -= size * std::floor(phase / size);
+        if (phase >= size)
+            phase -= size * std::floor(phase / size);
     }
     void event(Hit h) noexcept {
         const int c = h.status & 15, type = h.status & 0xf0;
@@ -113,33 +114,59 @@ class Synth final : public KeyInstrument {
     }
     void render(float* const* out, int, int frames, Frame start, std::span<const Hit> events) noexcept override {
         size_t next = 0;
-        for (int i = 0; i < frames; ++i) {
-            while (next < events.size() && events[next].frame <= start + i)
+        for (int from = 0; from < frames;) {
+            while (next < events.size() && events[next].frame <= start + from)
                 event(events[next++]);
-            float l = 0, r = 0;
-            const auto mod = value(sine, lfo);
+            const auto until = next < events.size() ? std::min<Frame>(frames, events[next].frame - start) : frames;
+            const int count = int(std::min<Frame>(until - from, chunk));
+            mix(out[0] + from, out[1] + from, count);
+            from += count;
+        }
+    }
+
+  private:
+    static constexpr int chunk = 256;
+    // Between two events a voice keeps its settings, so each one runs through the whole chunk at once.
+    void mix(float* left, float* right, int count) noexcept {
+        float l[chunk]{}, r[chunk]{}, wave[chunk];
+        for (int i = 0; i < count; ++i) {
+            wave[i] = value(sine, lfo);
             advance(lfo, 5.3f * size / rate);
-            for (auto& v : voices) {
-                if (v.note < 0)
-                    continue;
-                const auto& ch = channels[v.channel];
-                const float step = v.increment * ch.bend * (1 + ch.modulation * mod);
-                const auto& table = waves[jlimit(0, 10, int(.48f * size / step))];
-                v.attack = std::min(1.f, v.attack + attack);
-                const float gain = v.level * v.attack * ch.volume * ch.expression;
-                const float transient = step < size * .11f ? v.onset * sine[(int(v.phase * 4)) % size] : 0;
-                const float a = value(table, v.phase), b = value(table, v.second);
-                l += gain * (.72f * a + .28f * b + transient);
-                r += gain * (.4f * a + .6f * b + transient);
-                advance(v.phase, step);
-                advance(v.second, step * (1 + tone.detune));
-                v.onset *= onsetDecay;
-                v.level *= v.release ? release : decay;
-                if (v.level < .00001f)
-                    v.note = -1;
+        }
+        for (auto& v : voices) {
+            if (v.note < 0)
+                continue;
+            const auto& ch = channels[v.channel];
+            const float base = v.increment * ch.bend, fall = v.release ? release : decay;
+            const bool steady = ch.modulation == 0;
+            float step = base;
+            const Table* table = &waves[jlimit(0, 10, int(.48f * size / step))];
+            auto voice = v;
+            for (int i = 0; i < count; ++i) {
+                if (!steady) {
+                    step = base * (1 + ch.modulation * wave[i]);
+                    table = &waves[jlimit(0, 10, int(.48f * size / step))];
+                }
+                voice.attack = std::min(1.f, voice.attack + attack);
+                const float gain = voice.level * voice.attack * ch.volume * ch.expression;
+                const float transient = step < size * .11f ? voice.onset * sine[int(voice.phase * 4) % size] : 0;
+                const float a = value(*table, voice.phase), b = value(*table, voice.second);
+                l[i] += gain * (.72f * a + .28f * b + transient);
+                r[i] += gain * (.4f * a + .6f * b + transient);
+                advance(voice.phase, step);
+                advance(voice.second, step * (1 + tone.detune));
+                voice.onset *= onsetDecay;
+                voice.level *= fall;
+                if (voice.level < .00001f) {
+                    voice.note = -1;
+                    break;
+                }
             }
-            out[0][i] = std::tanh(l);
-            out[1][i] = std::tanh(r);
+            v = voice;
+        }
+        for (int i = 0; i < count; ++i) {
+            left[i] = std::tanh(l[i]);
+            right[i] = std::tanh(r[i]);
         }
     }
 };

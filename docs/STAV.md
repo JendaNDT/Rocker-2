@@ -1,5 +1,23 @@
 # Stav Rockeru 2
 
+## Oprava devíti chyb z kontroly aplikace
+
+Kontrola proběhla na větvi [PR č. 31](https://github.com/JendaNDT/Rocker-2/pull/31) a každá chyba se nejdřív vyvolala pokusem. Zkoušky jsou v `tests/RepairTests.cpp`.
+
+| Oblast | Nové chování |
+|---|---|
+| Nahrání stejného místa | Zní jen nová nahrávka, starší zůstává mezi pokusy. Platí i pro opakované díly, kde dřív zněly dva refrény přes sebe. Tři sta náhodných záběrů ověřuje, že se nic nepřekrývá a okolí se nemění. |
+| Míchej | Jezdec hlasitosti má kolem sta poloh místo 21, poloha kolem čtyřiceti místo 13. Shift ladí jemně, šipka posouvá polohu o 5 %. |
+| Stopy | Nastavit stopu umí stopu smazat a přesunout. Zpět ji vrátí i s pokusy. |
+| Automatické zálohy | Beze změny nevznikají, drží se 10 nejnovějších. Ruční a cizí soubory zůstávají. |
+| Piano Roll | Zavření okna se zeptá na neuložené noty. Klaviatura má i ve světlém vzhledu správné barvy. |
+| Podklad | Přejmenování zachová jeho druh a nepřidá vstup. |
+| Klávesy | Dlouhé party se připravují na pozadí. Výpočet je rychlejší a výstup se shoduje s původním po jednotlivých vzorcích. |
+| Poškozená skladba | Před prvním uložením vznikne kopie původního souboru a úklid nechá její nahrávky. |
+| Texty | Nadpisy mají správná velká písmena s diakritikou i ve Windows. Kontrola rozložení nově počítá i s ikonou v tlačítku. |
+
+Poslech na skutečné zvukovce a s MIDI klávesami čeká na ruční zkoušku.
+
 ## Dva vzhledy v sestavení 1.2.0
 
 Na levé liště přibyla volba vzhledu pro celý Rocker. Zkoušky přepínají vzhled uprostřed záběru i za přehrávání, čtou uložené vzorky a ověřují návrat k poslední volbě po novém spuštění. Snímky 49 a 50 ukazují stejný uložený pokus v obou vzhledech. [Návod](../README.md#světlý-a-tmavý-vzhled-v-sestavení-120) · [Sestavení, zkoušky a snímky](https://github.com/JendaNDT/Rocker-2/actions/workflows/ci.yml?query=branch%3Avzhled-svetly-tmavy)

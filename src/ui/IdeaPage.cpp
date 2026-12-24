@@ -536,7 +536,7 @@ void Studio::paintIdeas(Graphics& g) {
             draw(it->second, x.peaks);
 }
 bool Studio::isInterestedInFileDrag(const StringArray& files) {
-    if (roll || fileTask.valid())
+    if (roll || busy())
         return false;
     if (files.size() == 1 && (page == Page::home || page == Page::project) && !performance &&
         File(files[0]).hasFileExtension("rocker2"))

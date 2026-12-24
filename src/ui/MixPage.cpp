@@ -97,7 +97,8 @@ void Studio::mixPage(Rect area) {
     text(cs::trackLabel, header.removeFromLeft(s::mixNameWidth).withTrimmedLeft(s::inset),
          s::caption, s::navigationInk);
     text(cs::gainLabel, header.removeFromLeft(s::mixGainWidth), s::caption, s::navigationInk);
-    text(cs::panLabel, header.removeFromLeft(s::levelWidth), s::caption, s::navigationInk);
+    text(cs::panLabel, header.removeFromLeft(laneWidth - s::mixNameWidth - s::mixGainWidth), s::caption,
+         s::navigationInk);
     ruler = axis(area.removeFromTop(s::workspaceRuler / 2));
     if (pendingModeReveal) {
         reveal(playPosition());
@@ -123,9 +124,10 @@ void Studio::mixPage(Rect area) {
         label->setEnabled(!performance || !performance->recording);
         mixSlider(cs::gainLabel + " " + t.name, row.removeFromLeft(s::mixGainWidth), t.gainDb, false,
                   [this, i](float v) { song.tracks[i].gainDb = v; });
-        auto toggles = row.removeFromRight(2 * (s::trackToggle + s::grid));
         mixSlider(cs::panLabel + " " + t.name, row, t.pan, true,
                   [this, i](float v) { song.tracks[i].pan = v; });
+        auto details = head.removeFromTop(s::button);
+        auto toggles = details.removeFromRight(2 * (s::trackToggle + s::grid));
         auto toggle = [&](const String& description, const String& name, bool solo, bool set, int active) {
             auto* control = button(description + cs::divider + t.name,
                                    toggles.removeFromLeft(s::trackToggle), [this, i, solo] {
@@ -137,24 +139,26 @@ void Studio::mixPage(Rect area) {
         };
         toggle(cs::mute, cs::muteShort, false, t.mute, muteActive);
         toggle(cs::solo, cs::soloShort, true, t.solo, soloActive);
-        auto details = head.removeFromTop(s::button);
         auto missing = missingPorts(t);
         if (missing.isNotEmpty()) {
             auto route = details.removeFromLeft(s::mixNameWidth);
             button(cs::chooseInput + cs::divider + t.name, route,
                    [this, i] { beginRemap(i); }, plain, {}, Icon::none, cs::chooseInput)->setEnabled(!performance);
-            auto warning = details.removeFromLeft(s::mixGainWidth);
+            auto warning = details.removeFromLeft(details.getWidth() - s::scaleWidth - s::gutter);
             text(limit(skin.font(s::caption), missing, warning.getWidth()), warning, s::caption, s::warning);
+        } else if (t.inputOver >= 0) {
+            const auto name = cs::inputOver + cs::divider + bar(song, t.inputOver);
+            button(name, details.removeFromLeft(s::mixNameWidth), [this, frame = t.inputOver] { seekMix(frame); },
+                   plain, {}, Icon::none,
+                   cs::overShort + cs::divider + String(song.grid.beatAt(t.inputOver) / song.grid.beats + 1))
+                ->setTooltip(name);
         } else if (t.kind == "kytara")
             text(limit(skin.font(s::caption), t.amp.enabled ? t.amp.name : cs::bypass,
                        s::mixNameWidth - 2 * s::grid),
                  details.removeFromLeft(s::mixNameWidth).reduced(s::grid, 0), s::caption, s::guitar);
         else
             details.removeFromLeft(s::mixNameWidth);
-        if (t.inputOver >= 0)
-            button(cs::inputOver + cs::divider + bar(song, t.inputOver), details.removeFromRight(s::labelWidth),
-                   [this, frame = t.inputOver] { seekMix(frame); });
-        trackMeters.push_back(details);
+        trackMeters.push_back(details.withTrimmedRight(s::grid));
     }
     timelineArea = ruler.withBottom(lanes.empty() ? ruler.getBottom() : lanes.back().getBottom());
     if (firstTrack > 0)
@@ -244,6 +248,7 @@ void Studio::paintMix(Graphics& g) {
                mixReadout, Justification::centredLeft);
 }
 void Studio::exportPage(Rect area) {
+    area.reduce(s::inset, 0);
     text(cs::sendMix, line(area, s::header), s::title);
     auto choices = line(area);
     text(cs::formatLabel, choices.removeFromLeft(s::levelWidth));

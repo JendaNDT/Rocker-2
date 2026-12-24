@@ -67,9 +67,10 @@ bool TakeGroup::discard() {
     return true;
 }
 TakeGroup* Song::groupAt(const String& track, Frame from, Frame to) {
-    for (auto& group : groups)
-        if (group.track == track && group.from == from && group.to == to)
-            return &group;
+    // A later recording lies on top of an earlier one with the same edges.
+    for (auto group = groups.rbegin(); group != groups.rend(); ++group)
+        if (group->track == track && group->from == from && group->to == to)
+            return &*group;
     return nullptr;
 }
 bool Song::addAttempt(Clip pass, Frame from, Frame to, Frame created, bool discarded, const String& family,
@@ -80,10 +81,20 @@ bool Song::addAttempt(Clip pass, Frame from, Frame to, Frame created, bool disca
                                        : pass.position > from || pass.length < to - pass.position))
         return false;
     auto append = [&](std::vector<TakeGroup>& list, Clip clip, Frame a, Frame b) {
-        auto it = std::find_if(list.begin(), list.end(), [&](const TakeGroup& group) {
-            return group.track == clip.track && group.retakeFamily == family &&
-                   (family.isNotEmpty() || (group.from == a && group.to == b));
-        });
+        auto it = list.end();
+        while (it != list.begin()) {
+            const auto& group = *--it;
+            if (group.track == clip.track && group.retakeFamily == family &&
+                (family.isNotEmpty() || (group.from == a && group.to == b)))
+                break;
+            // An attempt added below a later recording would stay silent.
+            const bool hidden = family.isEmpty() && group.track == clip.track && group.active > 0 &&
+                                group.from < b && group.to > a;
+            if (hidden || it == list.begin()) {
+                it = list.end();
+                break;
+            }
+        }
         if (it == list.end()) {
             list.push_back({Uuid().toString(), clip.track, a, b});
             it = std::prev(list.end());

@@ -136,50 +136,10 @@ void PianoPart::transpose(int shift) {
 }
 
 bool exportKeyboard(const Song& song, const String& track, const File& dir, const File& file) {
-    // Replace punched ranges with the active pass, just as in the audio mix.
-    std::vector<Clip> timeline;
-    for (const auto& clip : song.clips)
-        if (clip.track == track)
-            timeline.push_back(clip);
-    for (const auto& group : song.groups) {
-        if (group.track != track || !isPositiveAndBelow(group.active - 1, int(group.attempts.size())))
-            continue;
-        std::vector<Clip> kept;
-        for (auto c : timeline) {
-            const Frame end = c.position + c.length;
-            if (end <= group.from || c.position >= group.to) {
-                kept.push_back(c);
-                continue;
-            }
-            if (c.position < group.from) {
-                c.length = group.from - c.position;
-                kept.push_back(c);
-            }
-            if (end > group.to) {
-                c.offset += group.to - c.position;
-                c.position = group.to;
-                c.length = end - group.to;
-                kept.push_back(c);
-            }
-        }
-        for (auto c : group.attempts[group.active - 1].clips) {
-            const auto begin = std::max(c.position, group.from);
-            const auto end = std::min(c.position + c.length, group.to);
-            if (end > begin) {
-                c.offset += begin - c.position;
-                c.position = begin;
-                c.length = end - begin;
-                kept.push_back(c);
-            }
-        }
-        timeline = std::move(kept);
-    }
-    std::stable_sort(timeline.begin(), timeline.end(), [](const auto& a, const auto& b) {
-        return a.position < b.position;
-    });
+    const auto timeline = song.heard(track, 0, std::numeric_limits<Frame>::max());
     std::map<String, PianoPart> sources;
     std::vector<Hit> events;
-    for (auto& clip : timeline) {
+    for (const auto& clip : timeline) {
         if (!sources.contains(clip.asset)) {
             auto a = std::find_if(song.assets.begin(), song.assets.end(),
                                   [&](const Asset& asset) { return asset.id == clip.asset; });
@@ -216,6 +176,7 @@ bool renderKeys(const File& midi, const File& dest, const KeySound& patch, int r
     auto writer = waveWriter(dest, rate, 2);
     if (!writer)
         return false;
+    const ScopedNoDenormals guard;
     const auto events = part->events();
     const int delay = player->latency();
     AudioBuffer<float> block(2, 512);

@@ -1,4 +1,5 @@
 #include "Studio.h"
+#include "Guide.h"
 #include "Strings.h"
 
 namespace rocker {
@@ -319,6 +320,22 @@ void Studio::Roll::remember() {
         previous.pop_front();
     previous.push_back(part);
 }
+void Studio::requestClose(Handler quit) {
+    if (!roll || !roll->changed()) {
+        quit();
+        return;
+    }
+    if (guide && guide->isVisible())
+        guide->close();
+    pendingClose = std::move(quit);
+    triggerAsyncUpdate();
+}
+void Studio::finishClose() {
+    stopAudition();
+    roll.reset();
+    if (auto quit = std::exchange(pendingClose, {}))
+        quit();
+}
 void Studio::rollUndo() {
     if (!roll || roll->previous.empty())
         return;
@@ -366,6 +383,8 @@ void Studio::openRoll(String id) {
                 next.part.length = std::min(next.part.length, c.position - next.origin);
     }
     message.clear();
+    next.saved = next.part;
+    pendingClose = {};
     roll = std::move(next);
     drag = Drag::none;
     dragged = false;
@@ -401,7 +420,7 @@ void Studio::rollPage(Rect area) {
         return bounds;
     };
     text(pianoName, cell(top, 152), s::heading, s::chalk, false, true);
-    button(String(u8"Nápověda"), cell(top, 144), [this] { openGuide(); }, plain, "F1", Icon::help);
+    button(String(u8"Nápověda"), cell(top, s::helpWidth), [this] { openGuide(); }, plain, "F1", Icon::help);
     auto title = cell(top, 230);
     text(limit(skin.font(s::body), track.name + cs::divider +
                String(int(r.part.notes.size())) + " not", title.getWidth()), title, s::body, s::guitar2);
@@ -487,7 +506,22 @@ void Studio::rollPage(Rect area) {
 
     auto bottom = area.removeFromBottom(s::footer);
     auto controlsRow = bottom.removeFromTop(s::button);
-    if (isPositiveAndBelow(r.selected, int(r.part.notes.size()))) {
+    if (pendingClose) {
+        button(cs::rollSaveClose, cell(controlsRow, s::nameWidth), [this] {
+            stopAudition();
+            if (storePart(roll->part, roll->origin, roll->clip))
+                finishClose();
+            else
+                pendingClose = {};
+            triggerAsyncUpdate();
+        }, primary);
+        button(cs::rollDiscardClose, cell(controlsRow, s::nameWidth), [this] { finishClose(); });
+        button(cs::rollStay, cell(controlsRow, s::nameWidth), [this] {
+            pendingClose = {};
+            triggerAsyncUpdate();
+        });
+        text(cs::rollUnsaved, controlsRow, s::body, s::warning);
+    } else if (isPositiveAndBelow(r.selected, int(r.part.notes.size()))) {
         auto& note = r.part.notes[r.selected];
         text(pitchName(note.pitch), cell(controlsRow, 76), s::workspaceTitle, s::guitar2, true, true);
         fader(String(u8"Síla úhozu"), cell(controlsRow, 370), 1, 127, note.velocity, {}, [this](int v) {
@@ -523,9 +557,10 @@ void Studio::paintRoll(Graphics& g) {
         auto key = Rect(bounds.getX() - s::header, y, s::header - s::grid, h - 1);
         g.setColour(skin.colour(black ? s::background : s::panel));
         g.fillRect(bounds.withY(y).withHeight(h - 1));
-        g.setColour(skin.colour(black ? s::raised : s::chalk));
+        // A piano keeps its black and white keys in both appearances.
+        g.setColour(black ? s::pianoBlack.get(skin.isDark()) : s::pianoWhite.get(skin.isDark()));
         g.fillRect(key);
-        g.setColour(skin.colour(black ? s::chalk : s::background));
+        g.setColour(black ? s::pianoWhite.get(skin.isDark()) : s::pianoBlack.get(skin.isDark()));
         g.drawText(pitchName(pitch), key, Justification::centred);
         g.setColour(skin.colour(pitch % 12 == 0 ? s::line : s::beatGrid));
         g.drawHorizontalLine(y + h - 1, float(bounds.getX()), float(bounds.getRight()));

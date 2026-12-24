@@ -31,11 +31,15 @@ struct AudioLibrary {
         return data.find(track.kind == "keys" ? keyboardWaveKey(id, track.keys) :
                          track.kind == "midi" ? id + "#" + juce::String(track.kit) : id);
     }
-    bool load(const Song&, const juce::File&);
+    // With renderMissingKeys off, built-in keyboard sounds stay out until a background render supplies them.
+    bool load(const Song&, const juce::File&, bool renderMissingKeys = true);
 };
+// Built-in keyboard sounds which still have to be rendered before this song can play.
+Song pendingKeys(const Song&, const AudioLibrary&);
 struct PlaybackClip {
     std::shared_ptr<const MappedWave> wave;
     Frame at, offset, length;
+    int fadeIn = 0, fadeOut = 0;
 };
 class Playback {
   public:
@@ -72,6 +76,8 @@ class Playback {
         std::vector<float> weights;
         int target = -1, remaining = 0;
         bool wholeTake = false;
+        // Material below the take continues past this edge, so the two are crossfaded there.
+        bool blendStart = false, blendEnd = false;
     };
     struct Strip {
         std::vector<std::unique_ptr<Overlay>> groups;
