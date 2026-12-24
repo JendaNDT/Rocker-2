@@ -44,6 +44,7 @@ if(MSVC)
     target_compile_options(RockerEbur128 PRIVATE /std:clatest)
     target_include_directories(RockerEbur128 SYSTEM PRIVATE "${ebur128_SOURCE_DIR}/ebur128/queue")
 endif()
+juce_add_binary_data(RockerGuide HEADER_NAME RockerGuideData.h NAMESPACE RockerGuideData SOURCES docs/Navod.md)
 juce_add_binary_data(Fonts SOURCES assets/fonts/Inter.ttf assets/fonts/InterSemiBold.ttf assets/fonts/Mono.ttf)
 juce_add_binary_data(RockerIcons HEADER_NAME RockerIconsData.h NAMESPACE RockerIconsData
     SOURCES assets/icons/house.svg assets/icons/lightbulb.svg assets/icons/circle-dot.svg
@@ -55,12 +56,12 @@ juce_add_binary_data(RockerIcons HEADER_NAME RockerIconsData.h NAMESPACE RockerI
         assets/icons/send.svg)
 add_library(Studio STATIC src/storage/ProjectFiles.cpp src/engine/ClockDomains.cpp src/ui/FilePage.cpp src/engine/MidiDrums.cpp src/ui/MidiPage.cpp src/ui/DrumPage.cpp src/ui/IdeaPage.cpp src/storage/Ideas.cpp src/engine/Import.cpp src/engine/IdeaInput.cpp src/engine/Export.cpp src/engine/Loudness.cpp src/engine/Mp3.cpp src/engine/Aac.cpp src/engine/Mp3Length.cpp src/song/Arrangement.cpp src/song/Edit.cpp src/engine/LoadTrial.cpp src/song/GuitarSound.cpp src/storage/AtomicFile.cpp src/song/Song.cpp src/engine/Timeline.cpp src/engine/GuideRhythm.cpp src/dsp/Amp.cpp src/dsp/Voice.cpp src/dsp/Pitch.cpp src/dsp/Tunings.cpp src/engine/Live.cpp src/engine/Audio.cpp src/engine/Devices.cpp src/storage/Settings.cpp src/ui/Studio.cpp src/ui/LivePages.cpp src/ui/ProjectPage.cpp src/ui/MixPage.cpp src/ui/EditPage.cpp src/ui/SectionPage.cpp)
 target_include_directories(Studio PUBLIC src "${JUCE_MODULES_DIR}")
-target_sources(Studio PRIVATE src/engine/Keyboard.cpp src/engine/KeyInstrument.cpp src/ui/KeyboardPage.cpp)
+target_sources(Studio PRIVATE src/ui/Guide.cpp src/engine/Keyboard.cpp src/engine/KeyInstrument.cpp src/ui/KeyboardPage.cpp)
 target_sources(Studio PRIVATE src/engine/Creative.cpp src/engine/Effect.cpp src/ui/Tools.cpp)
 target_sources(Studio PRIVATE src/ui/Icons.cpp src/ui/Workspace.cpp src/ui/RecordingWorkflow.cpp src/ui/MetronomePage.cpp)
 target_compile_definitions(Studio PUBLIC JUCE_PLUGINHOST_VST3=1 JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
     JUCE_USE_WIN_WEBVIEW2=0 JUCE_REPORT_APP_USAGE=0 $<$<PLATFORM_ID:Windows>:JUCE_ASIO=1>)
-target_link_libraries(Studio PRIVATE signalsmith-stretch juce::juce_audio_processors_headless miniz RockerEbur128 juce::juce_cryptography SampleRate::samplerate Fonts RockerIcons juce::juce_audio_formats juce::juce_audio_devices juce::juce_gui_basics
+target_link_libraries(Studio PRIVATE RockerGuide signalsmith-stretch juce::juce_audio_processors_headless miniz RockerEbur128 juce::juce_cryptography SampleRate::samplerate Fonts RockerIcons juce::juce_audio_formats juce::juce_audio_devices juce::juce_gui_basics
     PUBLIC juce::juce_recommended_config_flags)
 if(APPLE)
     set(rocker_platform_plist PLIST_TO_MERGE "<plist><dict><key>LSMinimumSystemVersion</key><string>${CMAKE_OSX_DEPLOYMENT_TARGET}</string></dict></plist>")

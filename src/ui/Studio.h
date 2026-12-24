@@ -60,6 +60,7 @@ class Theme final : public juce::LookAndFeel_V4 {
 class ThemedEditor final : public juce::TextEditor {
     void lookAndFeelChanged() override;
 };
+class Guide;
 class Studio final : public juce::Component,
                      public juce::FileDragAndDropTarget,
                      private juce::DarkModeSettingListener,
@@ -94,6 +95,9 @@ class Studio final : public juce::Component,
         bool right;
     };
     Theme skin;
+    std::unique_ptr<Guide> guide;
+    void openGuide(bool firstSteps = false);
+    juce::String guideTopic() const;
     int songTemplate = 0;
     bool gapClick = false, autoSilence = false, autoStarted = false, learnMarker = false;
     Frame armedAt = 0;

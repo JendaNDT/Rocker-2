@@ -401,7 +401,8 @@ void Studio::rollPage(Rect area) {
         return bounds;
     };
     text(pianoName, cell(top, 152), s::heading, s::chalk, false, true);
-    auto title = cell(top, 315);
+    button(String(u8"Nápověda"), cell(top, 144), [this] { openGuide(); }, plain, "F1", Icon::help);
+    auto title = cell(top, 230);
     text(limit(skin.font(s::body), track.name + cs::divider +
                String(int(r.part.notes.size())) + " not", title.getWidth()), title, s::body, s::guitar2);
     button(listening ? cs::stopSong : String(u8"Poslechnout"), cell(top, 164), [this] {

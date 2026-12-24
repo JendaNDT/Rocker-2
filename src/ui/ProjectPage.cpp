@@ -736,6 +736,8 @@ void Studio::projectPage(Rect area) {
             auto actions = area.removeFromBottom(s::button);
             takeActions(actions);
         }
+        button(String(u8"Nápověda"), footer.removeFromRight(150).withSizeKeepingCentre(144, s::button),
+               [this] { openGuide(); }, plain, "F1", Icon::help);
         button(cs::normal, cell(footer, s::nameWidth), [this] { toggleDistant(); });
         button(performance ? cs::stopSong : cs::recordSong, cell(footer, s::nameWidth), [this] {
             if (performance)
