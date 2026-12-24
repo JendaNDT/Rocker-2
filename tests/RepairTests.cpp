@@ -370,7 +370,8 @@ TEST_CASE("Mixer faders reach fine values with the mouse and the keyboard", "[mi
         values.insert(gain->getValue());
     }
     CHECK(values.size() >= 80);
-    CHECK(values.contains(0.));
+    // Fused arithmetic on some processors leaves the snapped value a few bits off.
+    CHECK(std::any_of(values.begin(), values.end(), [](double v) { return std::abs(v) < 1e-9; }));
     double widest = 0;
     for (auto it = std::next(values.lower_bound(-12.)); it != values.end(); ++it)
         widest = std::max(widest, *it - *std::prev(it));
@@ -381,17 +382,17 @@ TEST_CASE("Mixer faders reach fine values with the mouse and the keyboard", "[mi
     float handle = 0;
     for (int x = 0; x < gain->getWidth() && handle == 0; ++x) {
         fader.mouseDown(mouse(fader, float(x), y));
-        if (gain->getValue() >= -6.)
+        if (gain->getValue() >= -6. - 1e-9)
             handle = float(x);
         gain->setValue(-6., sendNotificationSync);
     }
     fader.mouseDown(mouse(fader, handle, y));
-    CHECK(gain->getValue() == -6.);
+    CHECK_THAT(gain->getValue(), WithinAbs(-6., 1e-9));
     fader.mouseDrag(mouse(fader, handle + 5, y, ModifierKeys::shiftModifier));
-    CHECK(gain->getValue() > -6.);
+    CHECK(gain->getValue() > -5.95);
     CHECK(gain->getValue() < -5.5);
     fader.mouseDoubleClick(mouse(fader, handle, y, 0, 2));
-    CHECK(gain->getValue() == 0.);
+    CHECK_THAT(gain->getValue(), WithinAbs(0., 1e-9));
     REQUIRE(fader.keyPressed(KeyPress(KeyPress::leftKey)));
     CHECK_THAT(gain->getValue(), WithinAbs(-1., 1e-9));
     REQUIRE(fader.keyPressed(KeyPress(KeyPress::rightKey, ModifierKeys::shiftModifier, 0)));
